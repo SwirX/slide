@@ -1,0 +1,35 @@
+import 'package:slide/core/constants/enums.dart';
+import 'package:slide/document/models/element.dart';
+
+class ImageElement extends Element {
+  final String imageUrl;
+  final int cornerRadius;
+  final List<int> boundingBox;
+
+  ImageElement({
+    required super.id,
+    required this.imageUrl,
+    this.cornerRadius = 0,
+    this.boundingBox = const [0, 0, 0, 0],
+  }) : super(type: ElementType.image);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'type': type,
+      'imageUrl': imageUrl,
+      'cornerRadius': cornerRadius,
+      'boundingBox': boundingBox,
+    };
+  }
+
+  factory ImageElement.fromJson(Map<String, dynamic> json) {
+    return ImageElement(
+      id: json['id'],
+      imageUrl: json['imageUrl'],
+      cornerRadius: json['cornerRadius'] ?? 0,
+      boundingBox: List<int>.from(json['boundingBox'] ?? [0, 0, 0, 0]),
+    );
+  }
+}
