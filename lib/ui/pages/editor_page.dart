@@ -7,6 +7,7 @@ import 'package:slide/document/models/presentation.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
+import 'package:slide/ui/components/element_widget.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key});
@@ -20,9 +21,6 @@ class _EditorPageState extends State<EditorPage> {
   Presentation? _presentation;
   Slide? _currentSlide;
   String? _selectedElementId;
-  Offset? _dragStartGlobalPosition;
-  double _initialElementX = 0;
-  double _initialElementY = 0;
 
   @override
   void initState() {
@@ -205,167 +203,17 @@ class _EditorPageState extends State<EditorPage> {
               child: Stack(
                 children: [
                   if (_currentSlide != null)
-                    ..._currentSlide!.elements.map((element) {
-                      if (element is TextElement) {
-                        return AnimatedPositioned(
-                          duration: const Duration(milliseconds: 150),
-                          curve: Curves.easeOutCubic,
-                          left: element.boundingBox[0],
-                          top: element.boundingBox[1],
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onPanStart: (details) {
-                              _dragStartGlobalPosition = details.globalPosition;
-                              _initialElementX = element.boundingBox[0];
-                              _initialElementY = element.boundingBox[1];
-                              setState(() => _selectedElementId = element.id);
-                            },
-                            onPanUpdate: (details) {
-                              if (_dragStartGlobalPosition == null) return;
-
-                              // Calculate exact distance mouse moved from start of drag
-                              final dx =
-                                  details.globalPosition.dx -
-                                  _dragStartGlobalPosition!.dx;
-                              final dy =
-                                  details.globalPosition.dy -
-                                  _dragStartGlobalPosition!.dy;
-
-                              final updatedElement = element.copyWith(
-                                boundingBox: [
-                                  _initialElementX + dx,
-                                  _initialElementY + dy,
-                                  element.boundingBox[2],
-                                  element.boundingBox[3],
-                                ],
-                              );
-
-                              setState(() {
-                                _currentSlide?.updateElement(updatedElement);
-                              });
-                            },
-                            onPanEnd: (_) {
-                              _dragStartGlobalPosition = null;
-                            },
-                            child: Container(
-                              width: element.boundingBox[2],
-                              height: element.boundingBox[3],
-                              decoration: BoxDecoration(
-                                color: Colors.transparent,
-                                border: _selectedElementId == element.id
-                                    ? Border.all(color: Colors.blue, width: 2.0)
-                                    : null,
-                              ),
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                element.text,
-                                style: TextStyle(
-                                  fontSize: element.fontSize.toDouble(),
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      } else if (element is ImageElement) {
-                        return AnimatedPositioned(
-                          duration: const Duration(milliseconds: 150),
-                          curve: Curves.easeOutCubic,
-                          left: element.boundingBox[0],
-                          top: element.boundingBox[1],
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onPanStart: (details) {
-                              _dragStartGlobalPosition = details.globalPosition;
-                              _initialElementX = element.boundingBox[0];
-                              _initialElementY = element.boundingBox[1];
-                              setState(() => _selectedElementId = element.id);
-                            },
-                            onPanUpdate: (details) {
-                              if (_dragStartGlobalPosition == null) return;
-
-                              // Calculate exact distance mouse moved from start of drag
-                              final dx =
-                                  details.globalPosition.dx -
-                                  _dragStartGlobalPosition!.dx;
-                              final dy =
-                                  details.globalPosition.dy -
-                                  _dragStartGlobalPosition!.dy;
-
-                              final updatedElement = element.copyWith(
-                                boundingBox: [
-                                  _initialElementX + dx,
-                                  _initialElementY + dy,
-                                  element.boundingBox[2],
-                                  element.boundingBox[3],
-                                ],
-                              );
-
-                              setState(() {
-                                _currentSlide?.updateElement(updatedElement);
-                              });
-                            },
-                            onPanEnd: (_) {
-                              _dragStartGlobalPosition = null;
-                            },
-                            child: Image.network(
-                              element.imageUrl,
-                              width: element.boundingBox[2],
-                              height: element.boundingBox[3],
-                            ),
-                          ),
-                        );
-                      } else if (element is ShapeElement) {
-                        return AnimatedPositioned(
-                          duration: const Duration(milliseconds: 150),
-                          curve: Curves.easeOutCubic,
-                          left: element.boundingBox[0],
-                          top: element.boundingBox[1],
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onPanStart: (details) {
-                              _dragStartGlobalPosition = details.globalPosition;
-                              _initialElementX = element.boundingBox[0];
-                              _initialElementY = element.boundingBox[1];
-                              setState(() => _selectedElementId = element.id);
-                            },
-                            onPanUpdate: (details) {
-                              if (_dragStartGlobalPosition == null) return;
-
-                              // Calculate exact distance mouse moved from start of drag
-                              final dx =
-                                  details.globalPosition.dx -
-                                  _dragStartGlobalPosition!.dx;
-                              final dy =
-                                  details.globalPosition.dy -
-                                  _dragStartGlobalPosition!.dy;
-
-                              final updatedElement = element.copyWith(
-                                boundingBox: [
-                                  _initialElementX + dx,
-                                  _initialElementY + dy,
-                                  element.boundingBox[2],
-                                  element.boundingBox[3],
-                                ],
-                              );
-
-                              setState(() {
-                                _currentSlide?.updateElement(updatedElement);
-                              });
-                            },
-                            onPanEnd: (_) {
-                              _dragStartGlobalPosition = null;
-                            },
-                            child: Container(
-                              width: element.boundingBox[2],
-                              height: element.boundingBox[3],
-                              color: Colors.blue,
-                            ),
-                          ),
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    }),
+                    ..._currentSlide!.elements.map(
+                      (element) => ElementWidget(
+                        element: element,
+                        isSelected: _selectedElementId == element.id,
+                        onSelect: () =>
+                            setState(() => _selectedElementId = element.id),
+                        onUpdate: (updated) {
+                          setState(() => _currentSlide?.updateElement(updated));
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),
