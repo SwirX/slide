@@ -20,12 +20,27 @@ class TextElement extends Element {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
-      'type': type,
+      'type': type.name,
       'text': text,
       'fontSize': fontSize,
       'fontFamily': fontFamily,
       'boundingBox': boundingBox,
     };
+  }
+
+  TextElement copyWith({
+    String? text,
+    int? fontSize,
+    String? fontFamily,
+    List<int>? boundingBox,
+  }) {
+    return TextElement(
+      id: id,
+      text: text ?? this.text,
+      fontSize: fontSize ?? this.fontSize,
+      fontFamily: fontFamily ?? this.fontFamily,
+      boundingBox: boundingBox ?? this.boundingBox,
+    );
   }
 
   factory TextElement.fromJson(Map<String, dynamic> json) {

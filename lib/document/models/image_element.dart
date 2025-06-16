@@ -17,11 +17,24 @@ class ImageElement extends Element {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
-      'type': type,
+      'type': type.name,
       'imageUrl': imageUrl,
       'cornerRadius': cornerRadius,
       'boundingBox': boundingBox,
     };
+  }
+
+  ImageElement copyWith({
+    String? imageUrl,
+    int? cornerRadius,
+    List<int>? boundingBox,
+  }) {
+    return ImageElement(
+      id: id,
+      imageUrl: imageUrl ?? this.imageUrl,
+      cornerRadius: cornerRadius ?? this.cornerRadius,
+      boundingBox: boundingBox ?? this.boundingBox,
+    );
   }
 
   factory ImageElement.fromJson(Map<String, dynamic> json) {

@@ -10,12 +10,14 @@ class Element {
   Element({required this.id, required this.type});
 
   Map<String, dynamic> toJson() {
-    return {'id': id, 'type': type};
+    return {'id': id, 'type': type.name};
   }
 
   factory Element.fromJson(Map<String, dynamic> json) {
+    final rawType = json['type'];
+    final typeStr = rawType is String ? rawType.replaceAll('ElementType.', '') : rawType.toString();
     final type = ElementType.values.firstWhere(
-      (e) => e.toString() == 'ElementType.${json['type']}',
+      (e) => e.name == typeStr || e.toString() == 'ElementType.$typeStr',
       orElse: () => throw Exception('Unknown element type: ${json['type']}'),
     );
 

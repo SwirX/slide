@@ -34,4 +34,11 @@ class Slide {
   void removeElement(String elementId) {
     elements.removeWhere((element) => element.id == elementId);
   }
+
+  void updateElement(Element newElement) {
+    final index = elements.indexWhere((e) => e.id == newElement.id);
+    if (index != -1) {
+      elements[index] = newElement;
+    }
+  }
 }

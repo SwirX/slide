@@ -15,10 +15,21 @@ class ShapeElement extends Element {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
-      'type': type,
+      'type': type.name,
       'shapeType': shapeType,
       'boundingBox': boundingBox,
     };
+  }
+
+  ShapeElement copyWith({
+    String? shapeType,
+    List<int>? boundingBox,
+  }) {
+    return ShapeElement(
+      id: id,
+      shapeType: shapeType ?? this.shapeType,
+      boundingBox: boundingBox ?? this.boundingBox,
+    );
   }
 
   factory ShapeElement.fromJson(Map<String, dynamic> json) {
