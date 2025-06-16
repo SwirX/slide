@@ -14,6 +14,8 @@ class TextElement extends Element {
     this.fontSize = 16,
     this.fontFamily = 'Arial',
     this.boundingBox = const [50, 50, 200, 50],
+    super.rotation = 0,
+    super.cornerRadius = 0,
   });
 
   @override
@@ -25,6 +27,8 @@ class TextElement extends Element {
       'fontSize': fontSize,
       'fontFamily': fontFamily,
       'boundingBox': boundingBox,
+      'rotation': rotation,
+      'cornerRadius': cornerRadius,
     };
   }
 
@@ -33,6 +37,8 @@ class TextElement extends Element {
     int? fontSize,
     String? fontFamily,
     List<double>? boundingBox,
+    double? rotation,
+    double? cornerRadius,
   }) {
     return TextElement(
       id: id,
@@ -40,6 +46,8 @@ class TextElement extends Element {
       fontSize: fontSize ?? this.fontSize,
       fontFamily: fontFamily ?? this.fontFamily,
       boundingBox: boundingBox ?? this.boundingBox,
+      rotation: rotation ?? this.rotation,
+      cornerRadius: cornerRadius ?? this.cornerRadius,
     );
   }
 
@@ -50,6 +58,8 @@ class TextElement extends Element {
       fontSize: json['fontSize'] ?? 16,
       fontFamily: json['fontFamily'] ?? 'Arial',
       boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
+      rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
+      cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
     );
   }
 }

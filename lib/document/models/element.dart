@@ -6,16 +6,30 @@ import 'package:slide/document/models/text_element.dart';
 class Element {
   final String id;
   final ElementType type;
+  final double rotation;
+  final double cornerRadius;
 
-  Element({required this.id, required this.type});
+  Element({
+    required this.id,
+    required this.type,
+    this.rotation = 0,
+    this.cornerRadius = 0,
+  });
 
   Map<String, dynamic> toJson() {
-    return {'id': id, 'type': type.name};
+    return {
+      'id': id,
+      'type': type.name,
+      'rotation': rotation,
+      'cornerRadius': cornerRadius,
+    };
   }
 
   factory Element.fromJson(Map<String, dynamic> json) {
     final rawType = json['type'];
-    final typeStr = rawType is String ? rawType.replaceAll('ElementType.', '') : rawType.toString();
+    final typeStr = rawType is String
+        ? rawType.replaceAll('ElementType.', '')
+        : rawType.toString();
     final type = ElementType.values.firstWhere(
       (e) => e.name == typeStr || e.toString() == 'ElementType.$typeStr',
       orElse: () => throw Exception('Unknown element type: ${json['type']}'),

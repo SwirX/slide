@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide Element;
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/image_element.dart';
@@ -28,14 +30,33 @@ class _ElementWidgetState extends State<ElementWidget> {
   double _initialY = 0;
   double _initialW = 0;
   double _initialH = 0;
+  double _initialRotation = 0;
+  double _initialCornerRadius = 0;
+  Offset? _rotationCenter;
+  double _startRotationAngle = 0;
   bool pressed = false;
 
-  // Helper to update boundingBox on any concrete element using copyWith
   Element _copyElementBox(List<double> newBox) {
     final e = widget.element;
     if (e is TextElement) return e.copyWith(boundingBox: newBox);
     if (e is ImageElement) return e.copyWith(boundingBox: newBox);
     if (e is ShapeElement) return e.copyWith(boundingBox: newBox);
+    return e;
+  }
+
+  Element _copyElementRotation(double newRotation) {
+    final e = widget.element;
+    if (e is TextElement) return e.copyWith(rotation: newRotation);
+    if (e is ImageElement) return e.copyWith(rotation: newRotation);
+    if (e is ShapeElement) return e.copyWith(rotation: newRotation);
+    return e;
+  }
+
+  Element _copyElementCornerRadius(double newRadius) {
+    final e = widget.element;
+    if (e is TextElement) return e.copyWith(cornerRadius: newRadius);
+    if (e is ImageElement) return e.copyWith(cornerRadius: newRadius);
+    if (e is ShapeElement) return e.copyWith(cornerRadius: newRadius);
     return e;
   }
 
@@ -55,7 +76,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     return MouseRegion(
       cursor: cursor,
       child: GestureDetector(
-        behavior: HitTestBehavior.opaque, // Catch hits across full 30x30 area
+        behavior: HitTestBehavior.opaque,
         onPanStart: (details) {
           _dragStartPos = details.globalPosition;
           _initialX = x;
@@ -66,13 +87,56 @@ class _ElementWidgetState extends State<ElementWidget> {
         onPanUpdate: onPanUpdate,
         onPanEnd: (_) => _dragStartPos = null,
         child: Container(
-          width: 30, // Large 30px clickable hit zone
+          width: 30,
           height: 30,
-          color: Colors.transparent, // Invisible hit padding
-          alignment: Alignment.center, // Centered visual dot
+          color: Colors.transparent,
+          alignment: Alignment.center,
           child: Container(
-            width: 10, // Small 10px visual handle
+            width: 10,
             height: 10,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.blueAccent, width: 2),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCornerRadiusHandle({
+    required double w,
+    required double h,
+    required double Function(double dx, double dy) calculateDelta,
+  }) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.precise,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) {
+          _dragStartPos = details.globalPosition;
+          _initialCornerRadius = widget.element.cornerRadius;
+        },
+        onPanUpdate: (details) {
+          if (_dragStartPos == null) return;
+          final dx = details.globalPosition.dx - _dragStartPos!.dx;
+          final dy = details.globalPosition.dy - _dragStartPos!.dy;
+          final delta = calculateDelta(dx, dy);
+          final maxRadius = math.min(w, h) / 2.0;
+          final newRadius =
+              (_initialCornerRadius + delta).clamp(0.0, maxRadius);
+          widget.onUpdate(_copyElementCornerRadius(newRadius));
+        },
+        onPanEnd: (_) => _dragStartPos = null,
+        child: Container(
+          width: 20,
+          height: 20,
+          color: Colors.transparent,
+          alignment: Alignment.center,
+          child: Container(
+            width: 8,
+            height: 8,
             decoration: BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
@@ -92,61 +156,183 @@ class _ElementWidgetState extends State<ElementWidget> {
     final double w = box[2];
     final double h = box[3];
 
+    final double rotationAngle = widget.element.rotation * (math.pi / 180.0);
+    const double pad = 40.0; // Layout hit-padding to encompass all handles
+
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 150),
       curve: Curves.easeOutCubic,
-      left: x,
-      top: y,
-      child: Container(
-        width: w,
-        height: h,
-        decoration: BoxDecoration(
-          color: Colors.transparent,
-          border: widget.isSelected
-              ? Border.all(color: Colors.blueAccent, width: 2.0)
-              : Border.all(color: Colors.transparent),
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onSelect,
-                onPanStart: (details) {
-                  _dragStartPos = details.globalPosition;
-                  _initialX = x;
-                  _initialY = y;
-                  widget.onSelect();
-                  setState(() {
-                    pressed = true;
-                  });
-                },
-                onPanUpdate: (details) {
-                  if (_dragStartPos == null) return;
-                  final dx = details.globalPosition.dx - _dragStartPos!.dx;
-                  final dy = details.globalPosition.dy - _dragStartPos!.dy;
-                  widget.onUpdate(
-                    _copyElementBox([_initialX + dx, _initialY + dy, w, h]),
-                  );
-                },
-                onPanEnd: (_) {
-                  _dragStartPos = null;
-                  setState(() => pressed = false);
-                },
-                child: MouseRegion(
-                  cursor: pressed
-                      ? SystemMouseCursors.grabbing
-                      : SystemMouseCursors.grab,
-                  child: _buildInnerContent(widget.element),
+      left: x - pad,
+      top: y - pad,
+      child: SizedBox(
+        width: w + (pad * 2),
+        height: h + (pad * 2),
+        child: Transform.rotate(
+          angle: rotationAngle,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Main Element Body
+              Positioned(
+                left: pad,
+                top: pad,
+                width: w,
+                height: h,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onSelect,
+                  onPanStart: (details) {
+                    _dragStartPos = details.globalPosition;
+                    _initialX = x;
+                    _initialY = y;
+                    widget.onSelect();
+                    setState(() {
+                      pressed = true;
+                    });
+                  },
+                  onPanUpdate: (details) {
+                    if (_dragStartPos == null) return;
+                    final dx = details.globalPosition.dx - _dragStartPos!.dx;
+                    final dy = details.globalPosition.dy - _dragStartPos!.dy;
+                    widget.onUpdate(
+                      _copyElementBox([_initialX + dx, _initialY + dy, w, h]),
+                    );
+                  },
+                  onPanEnd: (_) {
+                    _dragStartPos = null;
+                    setState(() => pressed = false);
+                  },
+                  child: MouseRegion(
+                    cursor: pressed
+                        ? SystemMouseCursors.grabbing
+                        : SystemMouseCursors.grab,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: widget.isSelected
+                            ? Border.all(color: Colors.blueAccent, width: 2.0)
+                            : Border.all(color: Colors.transparent),
+                        borderRadius: BorderRadius.circular(
+                          widget.element.cornerRadius,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          widget.element.cornerRadius,
+                        ),
+                        child: _buildInnerContent(widget.element),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+
               if (widget.isSelected) ...[
+                // Top Rotation Handle Knob
+                Positioned(
+                  top: pad - 35,
+                  left: pad + (w / 2) - 15,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (details) {
+                        _dragStartPos = details.globalPosition;
+                        _initialRotation = widget.element.rotation;
+                        final RenderBox? renderBox =
+                            context.findRenderObject() as RenderBox?;
+                        if (renderBox != null) {
+                          _rotationCenter =
+                              renderBox.localToGlobal(Offset(pad + w / 2, pad + h / 2));
+                          _startRotationAngle = math.atan2(
+                            _dragStartPos!.dy - _rotationCenter!.dy,
+                            _dragStartPos!.dx - _rotationCenter!.dx,
+                          );
+                        }
+                      },
+                      onPanUpdate: (details) {
+                        if (_dragStartPos == null || _rotationCenter == null) return;
+                        final currentAngle = math.atan2(
+                          details.globalPosition.dy - _rotationCenter!.dy,
+                          details.globalPosition.dx - _rotationCenter!.dx,
+                        );
+                        final deltaDegrees =
+                            (currentAngle - _startRotationAngle) * (180.0 / math.pi);
+                        final newRotation = (_initialRotation + deltaDegrees) % 360.0;
+                        widget.onUpdate(_copyElementRotation(newRotation));
+                      },
+                      onPanEnd: (_) {
+                        _dragStartPos = null;
+                        _rotationCenter = null;
+                      },
+                      child: SizedBox(
+                        width: 30,
+                        height: 30,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 10,
+                              height: 10,
+                              decoration: const BoxDecoration(
+                                color: Colors.blueAccent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            Container(
+                              width: 2,
+                              height: 14,
+                              color: Colors.blueAccent,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Figma-Style Inner Corner Radius Handles (4 Corners)
+                Positioned(
+                  left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                  top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                  child: _buildCornerRadiusHandle(
+                    w: w,
+                    h: h,
+                    calculateDelta: (dx, dy) => (dx + dy) / 2.0,
+                  ),
+                ),
+                Positioned(
+                  left: pad + w - math.max(12.0, widget.element.cornerRadius) - 10,
+                  top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                  child: _buildCornerRadiusHandle(
+                    w: w,
+                    h: h,
+                    calculateDelta: (dx, dy) => (-dx + dy) / 2.0,
+                  ),
+                ),
+                Positioned(
+                  left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                  top: pad + h - math.max(12.0, widget.element.cornerRadius) - 10,
+                  child: _buildCornerRadiusHandle(
+                    w: w,
+                    h: h,
+                    calculateDelta: (dx, dy) => (dx - dy) / 2.0,
+                  ),
+                ),
+                Positioned(
+                  left: pad + w - math.max(12.0, widget.element.cornerRadius) - 10,
+                  top: pad + h - math.max(12.0, widget.element.cornerRadius) - 10,
+                  child: _buildCornerRadiusHandle(
+                    w: w,
+                    h: h,
+                    calculateDelta: (dx, dy) => (-dx - dy) / 2.0,
+                  ),
+                ),
+
+                // Corner Resize Handles
                 // Top-Left
                 Positioned(
-                  left: -15,
-                  top: -15,
+                  left: pad - 15,
+                  top: pad - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.topLeft,
                     onPanUpdate: (details) {
@@ -168,8 +354,8 @@ class _ElementWidgetState extends State<ElementWidget> {
                 ),
                 // Top-Right
                 Positioned(
-                  right: -15,
-                  top: -15,
+                  left: pad + w - 15,
+                  top: pad - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.topRight,
                     onPanUpdate: (details) {
@@ -192,8 +378,8 @@ class _ElementWidgetState extends State<ElementWidget> {
                 ),
                 // Bottom-Left
                 Positioned(
-                  left: -15,
-                  bottom: -15,
+                  left: pad - 15,
+                  top: pad + h - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.bottomLeft,
                     onPanUpdate: (details) {
@@ -216,8 +402,8 @@ class _ElementWidgetState extends State<ElementWidget> {
                 ),
                 // Bottom-Right
                 Positioned(
-                  right: -15,
-                  bottom: -15,
+                  left: pad + w - 15,
+                  top: pad + h - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.bottomRight,
                     onPanUpdate: (details) {
@@ -238,7 +424,8 @@ class _ElementWidgetState extends State<ElementWidget> {
                   ),
                 ),
               ],
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -251,7 +438,6 @@ class _ElementWidgetState extends State<ElementWidget> {
     return [0, 0, 100, 100];
   }
 
-  // Render content based on element type
   Widget _buildInnerContent(Element element) {
     if (element is TextElement) {
       return _EditableTextContent(
@@ -275,9 +461,8 @@ class _ElementWidgetState extends State<ElementWidget> {
       );
     } else if (element is ShapeElement) {
       return Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           color: Colors.blue,
-          borderRadius: BorderRadius.circular(4),
         ),
       );
     }
