@@ -3,12 +3,12 @@ import 'package:slide/document/models/element.dart';
 
 class ShapeElement extends Element {
   final String shapeType;
-  final List<int> boundingBox;
+  final List<double> boundingBox;
 
   ShapeElement({
     required super.id,
     required this.shapeType,
-    this.boundingBox = const [0, 0, 0, 0],
+    this.boundingBox = const [50, 50, 200, 50],
   }) : super(type: ElementType.shape);
 
   @override
@@ -23,7 +23,7 @@ class ShapeElement extends Element {
 
   ShapeElement copyWith({
     String? shapeType,
-    List<int>? boundingBox,
+    List<double>? boundingBox,
   }) {
     return ShapeElement(
       id: id,
@@ -36,7 +36,7 @@ class ShapeElement extends Element {
     return ShapeElement(
       id: json['id'],
       shapeType: json['shapeType'],
-      boundingBox: List<int>.from(json['boundingBox'] ?? [0, 0, 0, 0]),
+      boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
     );
   }
 }

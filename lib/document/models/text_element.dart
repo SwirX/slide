@@ -5,7 +5,7 @@ class TextElement extends Element {
   final String text;
   final int fontSize;
   final String fontFamily;
-  final List<int> boundingBox;
+  final List<double> boundingBox;
 
   TextElement({
     required super.id,
@@ -13,7 +13,7 @@ class TextElement extends Element {
     required this.text,
     this.fontSize = 16,
     this.fontFamily = 'Arial',
-    this.boundingBox = const [0, 0, 0, 0],
+    this.boundingBox = const [50, 50, 200, 50],
   });
 
   @override
@@ -32,7 +32,7 @@ class TextElement extends Element {
     String? text,
     int? fontSize,
     String? fontFamily,
-    List<int>? boundingBox,
+    List<double>? boundingBox,
   }) {
     return TextElement(
       id: id,
@@ -49,7 +49,7 @@ class TextElement extends Element {
       text: json['text'],
       fontSize: json['fontSize'] ?? 16,
       fontFamily: json['fontFamily'] ?? 'Arial',
-      boundingBox: List<int>.from(json['boundingBox'] ?? [0, 0, 0, 0]),
+      boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
     );
   }
 }

@@ -4,13 +4,13 @@ import 'package:slide/document/models/element.dart';
 class ImageElement extends Element {
   final String imageUrl;
   final int cornerRadius;
-  final List<int> boundingBox;
+  final List<double> boundingBox;
 
   ImageElement({
     required super.id,
     required this.imageUrl,
     this.cornerRadius = 0,
-    this.boundingBox = const [0, 0, 0, 0],
+    this.boundingBox = const [50, 50, 200, 50],
   }) : super(type: ElementType.image);
 
   @override
@@ -27,7 +27,7 @@ class ImageElement extends Element {
   ImageElement copyWith({
     String? imageUrl,
     int? cornerRadius,
-    List<int>? boundingBox,
+    List<double>? boundingBox,
   }) {
     return ImageElement(
       id: id,
@@ -42,7 +42,7 @@ class ImageElement extends Element {
       id: json['id'],
       imageUrl: json['imageUrl'],
       cornerRadius: json['cornerRadius'] ?? 0,
-      boundingBox: List<int>.from(json['boundingBox'] ?? [0, 0, 0, 0]),
+      boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
     );
   }
 }
