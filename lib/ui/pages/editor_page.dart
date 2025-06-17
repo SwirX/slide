@@ -455,6 +455,34 @@ class _EditorPageState extends State<EditorPage> {
                           onMinimize: () {
                             setState(() => _isPropertiesOpen = false);
                           },
+                          onBringToFront: () {
+                            if (_selectedElementId != null) {
+                              setState(() {
+                                _currentSlide?.bringToFront(_selectedElementId!);
+                              });
+                            }
+                          },
+                          onBringForward: () {
+                            if (_selectedElementId != null) {
+                              setState(() {
+                                _currentSlide?.bringForward(_selectedElementId!);
+                              });
+                            }
+                          },
+                          onSendBackward: () {
+                            if (_selectedElementId != null) {
+                              setState(() {
+                                _currentSlide?.sendBackward(_selectedElementId!);
+                              });
+                            }
+                          },
+                          onSendToBack: () {
+                            if (_selectedElementId != null) {
+                              setState(() {
+                                _currentSlide?.sendToBack(_selectedElementId!);
+                              });
+                            }
+                          },
                         )
                       : Column(
                           children: [

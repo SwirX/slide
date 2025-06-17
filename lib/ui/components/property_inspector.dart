@@ -8,12 +8,20 @@ class PropertyInspector extends StatelessWidget {
   final Element? selectedElement;
   final ValueChanged<Element> onUpdate;
   final VoidCallback? onMinimize;
+  final VoidCallback? onBringToFront;
+  final VoidCallback? onSendToBack;
+  final VoidCallback? onBringForward;
+  final VoidCallback? onSendBackward;
 
   const PropertyInspector({
     super.key,
     required this.selectedElement,
     required this.onUpdate,
     this.onMinimize,
+    this.onBringToFront,
+    this.onSendToBack,
+    this.onBringForward,
+    this.onSendBackward,
   });
 
   Element _copyBox(Element element, List<double> box) {
@@ -245,6 +253,35 @@ class PropertyInspector extends StatelessWidget {
               onChanged: (val) {
                 onUpdate(_copyCornerRadius(element, val));
               },
+            ),
+
+            const SizedBox(height: 8),
+            const Text('Layer Order', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.flip_to_front, size: 20),
+                  tooltip: 'Bring to Front',
+                  onPressed: onBringToFront,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.arrow_upward, size: 20),
+                  tooltip: 'Bring Forward',
+                  onPressed: onBringForward,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.arrow_downward, size: 20),
+                  tooltip: 'Send Backward',
+                  onPressed: onSendBackward,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.flip_to_back, size: 20),
+                  tooltip: 'Send to Back',
+                  onPressed: onSendToBack,
+                ),
+              ],
             ),
 
             const Divider(height: 24),
