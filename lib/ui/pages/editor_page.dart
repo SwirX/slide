@@ -9,6 +9,7 @@ import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_widget.dart';
+import 'package:slide/ui/components/property_inspector.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key});
@@ -53,6 +54,22 @@ class _EditorPageState extends State<EditorPage> {
         _currentSlide = _presentation!.slides.first;
       });
     }
+  }
+
+  void _deselectCurrentElement() {
+    if (_selectedElementId != null && _currentSlide != null) {
+      final index =
+          _currentSlide!.elements.indexWhere((e) => e.id == _selectedElementId);
+      if (index != -1) {
+        final element = _currentSlide!.elements[index];
+        if (element is TextElement && element.text.trim().isEmpty) {
+          _currentSlide!.removeElement(_selectedElementId!);
+        }
+      }
+    }
+    setState(() {
+      _selectedElementId = null;
+    });
   }
 
   void _addNewSlide() {
@@ -255,71 +272,102 @@ class _EditorPageState extends State<EditorPage> {
         ),
       ),
       body: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: MediaQuery.of(context).size.width * 0.175,
-            height: MediaQuery.of(context).size.height * .95,
-            color: Colors.grey[900],
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.all(16.0),
-                  child: Text(
-                    'Slides',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          // Left Sidebar - Slides List
+          SizedBox(
+            width: 180,
+            child: Container(
+              color: Colors.grey[900],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: Text(
+                      'Slides',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: (_presentation?.slides.length ?? 0) + 1,
-                    itemBuilder: (context, index) {
-                      final slidesCount = _presentation?.slides.length ?? 0;
-                      if (index == slidesCount) {
-                        return _buildAddSlideCard();
-                      }
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: (_presentation?.slides.length ?? 0) + 1,
+                      itemBuilder: (context, index) {
+                        final slidesCount = _presentation?.slides.length ?? 0;
+                        if (index == slidesCount) {
+                          return _buildAddSlideCard();
+                        }
 
-                      final slide = _presentation!.slides[index];
-                      return ListTile(
-                        title: Text('${index + 1}. ${slide.title}'),
-                        subtitle: Text('${slide.elements.length} elements'),
-                        selected: slide == _currentSlide,
-                        onTap: () {
-                          setState(() {
-                            _currentSlide = slide;
-                          });
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(width: MediaQuery.of(context).size.width * 0.025),
-
-          Container(
-            width: MediaQuery.of(context).size.width * 0.775,
-            height: MediaQuery.of(context).size.height * 0.95,
-            color: Colors.grey[900],
-            child: Stack(
-              children: [
-                if (_currentSlide != null)
-                  ..._currentSlide!.elements.map(
-                    (element) => ElementWidget(
-                      element: element,
-                      isSelected: _selectedElementId == element.id,
-                      onSelect: () =>
-                          setState(() => _selectedElementId = element.id),
-                      onUpdate: (updated) {
-                        setState(() => _currentSlide?.updateElement(updated));
+                        final slide = _presentation!.slides[index];
+                        return ListTile(
+                          title: Text('${index + 1}. ${slide.title}'),
+                          subtitle: Text('${slide.elements.length} elements'),
+                          selected: slide == _currentSlide,
+                          onTap: () {
+                            setState(() {
+                              _currentSlide = slide;
+                            });
+                          },
+                        );
                       },
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
+          ),
+
+          // Main Editor Canvas
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _deselectCurrentElement,
+              child: Container(
+                color: Colors.grey[900],
+                child: Stack(
+                  children: [
+                    if (_currentSlide != null)
+                      ..._currentSlide!.elements.map(
+                        (element) => ElementWidget(
+                          element: element,
+                          isSelected: _selectedElementId == element.id,
+                          onSelect: () {
+                            if (_selectedElementId != null &&
+                                _selectedElementId != element.id) {
+                              _deselectCurrentElement();
+                            }
+                            setState(() => _selectedElementId = element.id);
+                          },
+                          onUpdate: (updated) {
+                            setState(
+                              () => _currentSlide?.updateElement(updated),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Right Sidebar - Property Inspector
+          PropertyInspector(
+            selectedElement: (_selectedElementId != null && _currentSlide != null)
+                ? _currentSlide!.elements.firstWhere(
+                    (e) => e.id == _selectedElementId,
+                    orElse: () => TextElement(id: '', text: ''),
+                  )
+                : null,
+            onUpdate: (updated) {
+              setState(() {
+                _currentSlide?.updateElement(updated);
+              });
+            },
           ),
         ],
       ),

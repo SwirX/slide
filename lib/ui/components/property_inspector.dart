@@ -1,0 +1,267 @@
+import 'package:flutter/material.dart' hide Element;
+import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/shape_element.dart';
+import 'package:slide/document/models/text_element.dart';
+
+class PropertyInspector extends StatelessWidget {
+  final Element? selectedElement;
+  final ValueChanged<Element> onUpdate;
+
+  const PropertyInspector({
+    super.key,
+    required this.selectedElement,
+    required this.onUpdate,
+  });
+
+  Element _copyBox(Element element, List<double> box) {
+    if (element is TextElement) return element.copyWith(boundingBox: box);
+    if (element is ImageElement) return element.copyWith(boundingBox: box);
+    if (element is ShapeElement) return element.copyWith(boundingBox: box);
+    return element;
+  }
+
+  Element _copyRotation(Element element, double rot) {
+    if (element is TextElement) return element.copyWith(rotation: rot);
+    if (element is ImageElement) return element.copyWith(rotation: rot);
+    if (element is ShapeElement) return element.copyWith(rotation: rot);
+    return element;
+  }
+
+  Element _copyCornerRadius(Element element, double radius) {
+    if (element is TextElement) return element.copyWith(cornerRadius: radius);
+    if (element is ImageElement) return element.copyWith(cornerRadius: radius);
+    if (element is ShapeElement) return element.copyWith(cornerRadius: radius);
+    return element;
+  }
+
+  List<double> _getBox(Element element) {
+    if (element is TextElement) return element.boundingBox;
+    if (element is ImageElement) return element.boundingBox;
+    if (element is ShapeElement) return element.boundingBox;
+    return [0, 0, 100, 100];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (selectedElement == null) {
+      return Container(
+        width: 220,
+        color: Colors.grey[850],
+        child: const Center(
+          child: Text(
+            'No Element Selected',
+            style: TextStyle(color: Colors.grey),
+          ),
+        ),
+      );
+    }
+
+    final element = selectedElement!;
+    final box = _getBox(element);
+    final double x = box[0];
+    final double y = box[1];
+    final double w = box[2];
+    final double h = box[3];
+
+    return Container(
+      width: 220,
+      color: Colors.grey[850],
+      padding: const EdgeInsets.all(12),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Properties',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Geometry - X, Y
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('X', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      TextFormField(
+                        key: ValueKey('x_${element.id}_${x.round()}'),
+                        initialValue: x.round().toString(),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(isDense: true),
+                        onFieldSubmitted: (val) {
+                          final double? newX = double.tryParse(val);
+                          if (newX != null) {
+                            onUpdate(_copyBox(element, [newX, y, w, h]));
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Y', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      TextFormField(
+                        key: ValueKey('y_${element.id}_${y.round()}'),
+                        initialValue: y.round().toString(),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(isDense: true),
+                        onFieldSubmitted: (val) {
+                          final double? newY = double.tryParse(val);
+                          if (newY != null) {
+                            onUpdate(_copyBox(element, [x, newY, w, h]));
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            // Geometry - W, H
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Width', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      TextFormField(
+                        key: ValueKey('w_${element.id}_${w.round()}'),
+                        initialValue: w.round().toString(),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(isDense: true),
+                        onFieldSubmitted: (val) {
+                          final double? newW = double.tryParse(val);
+                          if (newW != null && newW > 10) {
+                            onUpdate(_copyBox(element, [x, y, newW, h]));
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Height', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      TextFormField(
+                        key: ValueKey('h_${element.id}_${h.round()}'),
+                        initialValue: h.round().toString(),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(isDense: true),
+                        onFieldSubmitted: (val) {
+                          final double? newH = double.tryParse(val);
+                          if (newH != null && newH > 10) {
+                            onUpdate(_copyBox(element, [x, y, w, newH]));
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            // Rotation
+            Text(
+              'Rotation: ${element.rotation.round()}°',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            Slider(
+              value: element.rotation.clamp(0.0, 360.0),
+              min: 0,
+              max: 360,
+              onChanged: (val) {
+                onUpdate(_copyRotation(element, val));
+              },
+            ),
+
+            // Corner Radius
+            Text(
+              'Corner Radius: ${element.cornerRadius.round()}',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            Slider(
+              value: element.cornerRadius.clamp(0.0, 100.0),
+              min: 0,
+              max: 100,
+              onChanged: (val) {
+                onUpdate(_copyCornerRadius(element, val));
+              },
+            ),
+
+            const Divider(height: 24),
+
+            // Specific Element Types
+            if (element is TextElement) ...[
+              const Text('Text', style: TextStyle(fontSize: 12, color: Colors.grey)),
+              TextFormField(
+                key: ValueKey('text_${element.id}_${element.text}'),
+                initialValue: element.text,
+                decoration: const InputDecoration(isDense: true),
+                onFieldSubmitted: (val) {
+                  onUpdate(element.copyWith(text: val));
+                },
+              ),
+              const SizedBox(height: 12),
+              Text('Font Size: ${element.fontSize}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              Slider(
+                value: element.fontSize.toDouble().clamp(8.0, 72.0),
+                min: 8,
+                max: 72,
+                onChanged: (val) {
+                  onUpdate(element.copyWith(fontSize: val.round()));
+                },
+              ),
+            ] else if (element is ImageElement) ...[
+              const Text('Image URL', style: TextStyle(fontSize: 12, color: Colors.grey)),
+              TextFormField(
+                key: ValueKey('img_${element.id}_${element.imageUrl}'),
+                initialValue: element.imageUrl,
+                decoration: const InputDecoration(isDense: true),
+                onFieldSubmitted: (val) {
+                  onUpdate(element.copyWith(imageUrl: val));
+                },
+              ),
+            ] else if (element is ShapeElement) ...[
+              const Text('Shape Type', style: TextStyle(fontSize: 12, color: Colors.grey)),
+              DropdownButton<String>(
+                value: ['rectangle', 'circle'].contains(element.shapeType)
+                    ? element.shapeType
+                    : 'rectangle',
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(value: 'rectangle', child: Text('Rectangle')),
+                  DropdownMenuItem(value: 'circle', child: Text('Circle')),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    onUpdate(element.copyWith(shapeType: val));
+                  }
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
