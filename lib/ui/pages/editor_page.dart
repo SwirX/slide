@@ -277,82 +277,93 @@ class _EditorPageState extends State<EditorPage> {
         mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Left Sidebar - Slides List (Collapsible)
-          if (_isSlidesOpen)
-            SizedBox(
-              width: 180,
-              child: Container(
-                color: Colors.grey[900],
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12.0, vertical: 8.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Slides',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+          // Left Sidebar - Slides List (Animated Collapsible)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.fastOutSlowIn,
+            width: _isSlidesOpen ? 180.0 : 40.0,
+            color: Colors.grey[900],
+            child: ClipRect(
+              child: OverflowBox(
+                minWidth: 40.0,
+                maxWidth: 180.0,
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: _isSlidesOpen ? 180.0 : 40.0,
+                  child: _isSlidesOpen
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12.0, vertical: 8.0),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Slides',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.chevron_left,
+                                        color: Colors.grey),
+                                    tooltip: 'Minimize Slides',
+                                    onPressed: () {
+                                      setState(() => _isSlidesOpen = false);
+                                    },
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.chevron_left, color: Colors.grey),
-                            tooltip: 'Minimize Slides',
-                            onPressed: () {
-                              setState(() => _isSlidesOpen = false);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: (_presentation?.slides.length ?? 0) + 1,
-                        itemBuilder: (context, index) {
-                          final slidesCount = _presentation?.slides.length ?? 0;
-                          if (index == slidesCount) {
-                            return _buildAddSlideCard();
-                          }
+                            Expanded(
+                              child: ListView.builder(
+                                itemCount:
+                                    (_presentation?.slides.length ?? 0) + 1,
+                                itemBuilder: (context, index) {
+                                  final slidesCount =
+                                      _presentation?.slides.length ?? 0;
+                                  if (index == slidesCount) {
+                                    return _buildAddSlideCard();
+                                  }
 
-                          final slide = _presentation!.slides[index];
-                          return ListTile(
-                            title: Text('${index + 1}. ${slide.title}'),
-                            subtitle: Text('${slide.elements.length} elements'),
-                            selected: slide == _currentSlide,
-                            onTap: () {
-                              setState(() {
-                                _currentSlide = slide;
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                                  final slide = _presentation!.slides[index];
+                                  return ListTile(
+                                    title: Text('${index + 1}. ${slide.title}'),
+                                    subtitle: Text(
+                                        '${slide.elements.length} elements'),
+                                    selected: slide == _currentSlide,
+                                    onTap: () {
+                                      setState(() {
+                                        _currentSlide = slide;
+                                      });
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            const SizedBox(height: 8),
+                            IconButton(
+                              icon: const Icon(Icons.slideshow,
+                                  color: Colors.blueAccent),
+                              tooltip: 'Expand Slides',
+                              onPressed: () {
+                                setState(() => _isSlidesOpen = true);
+                              },
+                            ),
+                          ],
+                        ),
                 ),
               ),
-            )
-          else
-            Container(
-              width: 40,
-              color: Colors.grey[900],
-              child: Column(
-                children: [
-                  const SizedBox(height: 8),
-                  IconButton(
-                    icon: const Icon(Icons.slideshow, color: Colors.blueAccent),
-                    tooltip: 'Expand Slides',
-                    onPressed: () {
-                      setState(() => _isSlidesOpen = true);
-                    },
-                  ),
-                ],
-              ),
             ),
+          ),
 
           // Main Editor Canvas Workspace
           Expanded(
@@ -414,42 +425,53 @@ class _EditorPageState extends State<EditorPage> {
             ),
           ),
 
-          // Right Sidebar - Property Inspector (Collapsible)
-          if (_isPropertiesOpen)
-            PropertyInspector(
-              selectedElement:
-                  (_selectedElementId != null && _currentSlide != null)
-                      ? _currentSlide!.elements.firstWhere(
-                          (e) => e.id == _selectedElementId,
-                          orElse: () => TextElement(id: '', text: ''),
+          // Right Sidebar - Property Inspector (Animated Collapsible)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.fastOutSlowIn,
+            width: _isPropertiesOpen ? 220.0 : 40.0,
+            color: Colors.grey[850],
+            child: ClipRect(
+              child: OverflowBox(
+                minWidth: 40.0,
+                maxWidth: 220.0,
+                alignment: Alignment.topRight,
+                child: SizedBox(
+                  width: _isPropertiesOpen ? 220.0 : 40.0,
+                  child: _isPropertiesOpen
+                      ? PropertyInspector(
+                          selectedElement:
+                              (_selectedElementId != null && _currentSlide != null)
+                                  ? _currentSlide!.elements.firstWhere(
+                                      (e) => e.id == _selectedElementId,
+                                      orElse: () => TextElement(id: '', text: ''),
+                                    )
+                                  : null,
+                          onUpdate: (updated) {
+                            setState(() {
+                              _currentSlide?.updateElement(updated);
+                            });
+                          },
+                          onMinimize: () {
+                            setState(() => _isPropertiesOpen = false);
+                          },
                         )
-                      : null,
-              onUpdate: (updated) {
-                setState(() {
-                  _currentSlide?.updateElement(updated);
-                });
-              },
-              onMinimize: () {
-                setState(() => _isPropertiesOpen = false);
-              },
-            )
-          else
-            Container(
-              width: 40,
-              color: Colors.grey[850],
-              child: Column(
-                children: [
-                  const SizedBox(height: 8),
-                  IconButton(
-                    icon: const Icon(Icons.tune, color: Colors.blueAccent),
-                    tooltip: 'Expand Properties',
-                    onPressed: () {
-                      setState(() => _isPropertiesOpen = true);
-                    },
-                  ),
-                ],
+                      : Column(
+                          children: [
+                            const SizedBox(height: 8),
+                            IconButton(
+                              icon: const Icon(Icons.tune, color: Colors.blueAccent),
+                              tooltip: 'Expand Properties',
+                              onPressed: () {
+                                setState(() => _isPropertiesOpen = true);
+                              },
+                            ),
+                          ],
+                        ),
+                ),
               ),
             ),
+          ),
         ],
       ),
     );
