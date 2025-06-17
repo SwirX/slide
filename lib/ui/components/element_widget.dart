@@ -550,16 +550,28 @@ class _EditableTextContentState extends State<_EditableTextContent> {
 
   @override
   Widget build(BuildContext context) {
+    final double fontSize = widget.element.fontSize.toDouble();
+    final textStyle = TextStyle(
+      fontSize: fontSize,
+      height: 1.2,
+      color: Colors.white,
+    );
+    final strutStyle = StrutStyle(
+      fontSize: fontSize,
+      height: 1.2,
+      forceStrutHeight: true,
+    );
+
     if (_isEditing) {
       return TextField(
         controller: _controller,
         focusNode: _focusNode,
         autofocus: true,
         maxLines: null,
-        style: TextStyle(
-          fontSize: widget.element.fontSize.toDouble(),
-          color: Colors.white,
-        ),
+        style: textStyle,
+        strutStyle: strutStyle,
+        cursorColor: Colors.blueAccent,
+        cursorWidth: 1.5,
         decoration: const InputDecoration(
           border: InputBorder.none,
           isDense: true,
@@ -576,10 +588,8 @@ class _EditableTextContentState extends State<_EditableTextContent> {
       },
       child: Text(
         widget.element.text,
-        style: TextStyle(
-          fontSize: widget.element.fontSize.toDouble(),
-          color: Colors.white,
-        ),
+        style: textStyle,
+        strutStyle: strutStyle,
       ),
     );
   }
