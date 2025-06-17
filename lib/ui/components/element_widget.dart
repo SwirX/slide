@@ -460,13 +460,39 @@ class _ElementWidgetState extends State<ElementWidget> {
         },
       );
     } else if (element is ShapeElement) {
-      return Container(
-        decoration: const BoxDecoration(
-          color: Colors.blue,
-        ),
-      );
+      return _buildShapeContent(element);
     }
     return const SizedBox.shrink();
+  }
+
+  Widget _buildShapeContent(ShapeElement element) {
+    switch (element.shapeType.toLowerCase()) {
+      case 'circle':
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.blue,
+            shape: BoxShape.circle,
+          ),
+        );
+      case 'triangle':
+        return const FittedBox(
+          fit: BoxFit.contain,
+          child: Icon(Icons.change_history, color: Colors.blue),
+        );
+      case 'star':
+        return const FittedBox(
+          fit: BoxFit.contain,
+          child: Icon(Icons.star, color: Colors.blue),
+        );
+      case 'rectangle':
+      default:
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.blue,
+            borderRadius: BorderRadius.circular(element.cornerRadius),
+          ),
+        );
+    }
   }
 }
 

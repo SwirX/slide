@@ -283,13 +283,15 @@ class PropertyInspector extends StatelessWidget {
             ] else if (element is ShapeElement) ...[
               const Text('Shape Type', style: TextStyle(fontSize: 12, color: Colors.grey)),
               DropdownButton<String>(
-                value: ['rectangle', 'circle'].contains(element.shapeType)
+                value: ['rectangle', 'circle', 'triangle', 'star'].contains(element.shapeType)
                     ? element.shapeType
                     : 'rectangle',
                 isExpanded: true,
                 items: const [
                   DropdownMenuItem(value: 'rectangle', child: Text('Rectangle')),
                   DropdownMenuItem(value: 'circle', child: Text('Circle')),
+                  DropdownMenuItem(value: 'triangle', child: Text('Triangle')),
+                  DropdownMenuItem(value: 'star', child: Text('Star')),
                 ],
                 onChanged: (val) {
                   if (val != null) {
