@@ -24,6 +24,8 @@ class _EditorPageState extends State<EditorPage> {
   Presentation? _presentation;
   Slide? _currentSlide;
   String? _selectedElementId;
+  bool _isSlidesOpen = true;
+  bool _isPropertiesOpen = true;
 
   @override
   void initState() {
@@ -275,100 +277,179 @@ class _EditorPageState extends State<EditorPage> {
         mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Left Sidebar - Slides List
-          SizedBox(
-            width: 180,
-            child: Container(
-              color: Colors.grey[900],
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: Text(
-                      'Slides',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+          // Left Sidebar - Slides List (Collapsible)
+          if (_isSlidesOpen)
+            SizedBox(
+              width: 180,
+              child: Container(
+                color: Colors.grey[900],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12.0, vertical: 8.0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Slides',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.chevron_left, color: Colors.grey),
+                            tooltip: 'Minimize Slides',
+                            onPressed: () {
+                              setState(() => _isSlidesOpen = false);
+                            },
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: (_presentation?.slides.length ?? 0) + 1,
-                      itemBuilder: (context, index) {
-                        final slidesCount = _presentation?.slides.length ?? 0;
-                        if (index == slidesCount) {
-                          return _buildAddSlideCard();
-                        }
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: (_presentation?.slides.length ?? 0) + 1,
+                        itemBuilder: (context, index) {
+                          final slidesCount = _presentation?.slides.length ?? 0;
+                          if (index == slidesCount) {
+                            return _buildAddSlideCard();
+                          }
 
-                        final slide = _presentation!.slides[index];
-                        return ListTile(
-                          title: Text('${index + 1}. ${slide.title}'),
-                          subtitle: Text('${slide.elements.length} elements'),
-                          selected: slide == _currentSlide,
-                          onTap: () {
-                            setState(() {
-                              _currentSlide = slide;
-                            });
-                          },
-                        );
-                      },
+                          final slide = _presentation!.slides[index];
+                          return ListTile(
+                            title: Text('${index + 1}. ${slide.title}'),
+                            subtitle: Text('${slide.elements.length} elements'),
+                            selected: slide == _currentSlide,
+                            onTap: () {
+                              setState(() {
+                                _currentSlide = slide;
+                              });
+                            },
+                          );
+                        },
+                      ),
                     ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Container(
+              width: 40,
+              color: Colors.grey[900],
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  IconButton(
+                    icon: const Icon(Icons.slideshow, color: Colors.blueAccent),
+                    tooltip: 'Expand Slides',
+                    onPressed: () {
+                      setState(() => _isSlidesOpen = true);
+                    },
                   ),
                 ],
               ),
             ),
-          ),
 
-          // Main Editor Canvas
+          // Main Editor Canvas Workspace
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _deselectCurrentElement,
               child: Container(
-                color: Colors.grey[900],
-                child: Stack(
-                  children: [
-                    if (_currentSlide != null)
-                      ..._currentSlide!.elements.map(
-                        (element) => ElementWidget(
-                          element: element,
-                          isSelected: _selectedElementId == element.id,
-                          onSelect: () {
-                            if (_selectedElementId != null &&
-                                _selectedElementId != element.id) {
-                              _deselectCurrentElement();
-                            }
-                            setState(() => _selectedElementId = element.id);
-                          },
-                          onUpdate: (updated) {
-                            setState(
-                              () => _currentSlide?.updateElement(updated),
-                            );
-                          },
+                color: Colors.grey[950],
+                padding: const EdgeInsets.all(24.0),
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.grey[850],
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.blueAccent.withValues(alpha: 0.5),
+                          width: 1.5,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black54,
+                            blurRadius: 12,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Stack(
+                          children: [
+                            if (_currentSlide != null)
+                              ..._currentSlide!.elements.map(
+                                (element) => ElementWidget(
+                                  element: element,
+                                  isSelected: _selectedElementId == element.id,
+                                  onSelect: () {
+                                    if (_selectedElementId != null &&
+                                        _selectedElementId != element.id) {
+                                      _deselectCurrentElement();
+                                    }
+                                    setState(
+                                        () => _selectedElementId = element.id);
+                                  },
+                                  onUpdate: (updated) {
+                                    setState(() =>
+                                        _currentSlide?.updateElement(updated));
+                                  },
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
 
-          // Right Sidebar - Property Inspector
-          PropertyInspector(
-            selectedElement: (_selectedElementId != null && _currentSlide != null)
-                ? _currentSlide!.elements.firstWhere(
-                    (e) => e.id == _selectedElementId,
-                    orElse: () => TextElement(id: '', text: ''),
-                  )
-                : null,
-            onUpdate: (updated) {
-              setState(() {
-                _currentSlide?.updateElement(updated);
-              });
-            },
-          ),
+          // Right Sidebar - Property Inspector (Collapsible)
+          if (_isPropertiesOpen)
+            PropertyInspector(
+              selectedElement:
+                  (_selectedElementId != null && _currentSlide != null)
+                      ? _currentSlide!.elements.firstWhere(
+                          (e) => e.id == _selectedElementId,
+                          orElse: () => TextElement(id: '', text: ''),
+                        )
+                      : null,
+              onUpdate: (updated) {
+                setState(() {
+                  _currentSlide?.updateElement(updated);
+                });
+              },
+              onMinimize: () {
+                setState(() => _isPropertiesOpen = false);
+              },
+            )
+          else
+            Container(
+              width: 40,
+              color: Colors.grey[850],
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  IconButton(
+                    icon: const Icon(Icons.tune, color: Colors.blueAccent),
+                    tooltip: 'Expand Properties',
+                    onPressed: () {
+                      setState(() => _isPropertiesOpen = true);
+                    },
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

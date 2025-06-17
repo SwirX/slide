@@ -7,11 +7,13 @@ import 'package:slide/document/models/text_element.dart';
 class PropertyInspector extends StatelessWidget {
   final Element? selectedElement;
   final ValueChanged<Element> onUpdate;
+  final VoidCallback? onMinimize;
 
   const PropertyInspector({
     super.key,
     required this.selectedElement,
     required this.onUpdate,
+    this.onMinimize,
   });
 
   Element _copyBox(Element element, List<double> box) {
@@ -48,11 +50,37 @@ class PropertyInspector extends StatelessWidget {
       return Container(
         width: 220,
         color: Colors.grey[850],
-        child: const Center(
-          child: Text(
-            'No Element Selected',
-            style: TextStyle(color: Colors.grey),
-          ),
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Properties',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                if (onMinimize != null)
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right, color: Colors.grey),
+                    tooltip: 'Minimize Properties',
+                    onPressed: onMinimize,
+                  ),
+              ],
+            ),
+            const Expanded(
+              child: Center(
+                child: Text(
+                  'No Element Selected',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -72,13 +100,24 @@ class PropertyInspector extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Properties',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Properties',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                if (onMinimize != null)
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right, color: Colors.grey),
+                    tooltip: 'Minimize Properties',
+                    onPressed: onMinimize,
+                  ),
+              ],
             ),
             const SizedBox(height: 12),
 
