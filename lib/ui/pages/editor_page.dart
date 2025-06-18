@@ -33,6 +33,7 @@ class _EditorPageState extends State<EditorPage> {
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
   final List<Element> _clipboardElements = [];
+  Offset? _dragStartGlobalPosition;
   bool _isSlidesOpen = true;
   bool _isPropertiesOpen = true;
 
@@ -50,7 +51,7 @@ class _EditorPageState extends State<EditorPage> {
 
   void _scheduleSlidePreviewCapture() {
     _previewDebounceTimer?.cancel();
-    _previewDebounceTimer = Timer(const Duration(seconds: 3), () async {
+    _previewDebounceTimer = Timer(const Duration(seconds: 2), () async {
       await _captureSlidePreview();
     });
   }
@@ -82,6 +83,7 @@ class _EditorPageState extends State<EditorPage> {
             _currentSlide = _presentation!.slides.first;
           }
         });
+        _scheduleSlidePreviewCapture();
       });
     } else {
       setState(() {
@@ -133,58 +135,6 @@ class _EditorPageState extends State<EditorPage> {
     });
   }
 
-  void _savePresentation() {
-    if (_presentation != null) {
-      _documentStorage.save(_presentation!, _filePath);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Presentation saved!')),
-      );
-    }
-  }
-
-  void _deleteSelectedElements() {
-    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
-    setState(() {
-      for (final id in _selectedElementIds.toList()) {
-        _currentSlide!.removeElement(id);
-      }
-      _selectedElementIds.clear();
-    });
-  }
-
-  void _duplicateSelectedElements() {
-    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
-    final List<String> newIds = [];
-    setState(() {
-      for (final id in _selectedElementIds.toList()) {
-        final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
-        if (index != -1) {
-          final element = _currentSlide!.elements[index];
-          final newId = UniqueKey().toString();
-          final dup = _duplicateWithOffset(element, newId, 20.0, 20.0);
-          _currentSlide!.addElement(dup);
-          newIds.add(newId);
-        }
-      }
-      _selectedElementIds.clear();
-      _selectedElementIds.addAll(newIds);
-    });
-  }
-
-  void _copySelectedElements() {
-    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
-    _clipboardElements.clear();
-    for (final id in _selectedElementIds) {
-      final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
-      if (index != -1) {
-        _clipboardElements.add(_currentSlide!.elements[index]);
-      }
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Copied ${_clipboardElements.length} element(s)')),
-    );
-  }
-
   void _groupSelectedElements() {
     if (_currentSlide == null || _selectedElementIds.length < 2) return;
     final List<Element> selected = [];
@@ -210,6 +160,7 @@ class _EditorPageState extends State<EditorPage> {
         _selectedElementIds.clear();
         _selectedElementIds.add(newGroupId);
       });
+      _scheduleSlidePreviewCapture();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Elements grouped (Ctrl+G)')),
       );
@@ -238,6 +189,61 @@ class _EditorPageState extends State<EditorPage> {
         _selectedElementIds.addAll(newSelected);
       }
     });
+    _scheduleSlidePreviewCapture();
+  }
+
+  void _savePresentation() {
+    if (_presentation != null) {
+      _documentStorage.save(_presentation!, _filePath);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Presentation saved!')),
+      );
+    }
+  }
+
+  void _deleteSelectedElements() {
+    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
+    setState(() {
+      for (final id in _selectedElementIds.toList()) {
+        _currentSlide!.removeElement(id);
+      }
+      _selectedElementIds.clear();
+    });
+    _scheduleSlidePreviewCapture();
+  }
+
+  void _duplicateSelectedElements() {
+    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
+    final List<String> newIds = [];
+    setState(() {
+      for (final id in _selectedElementIds.toList()) {
+        final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
+        if (index != -1) {
+          final element = _currentSlide!.elements[index];
+          final newId = UniqueKey().toString();
+          final dup = _duplicateWithOffset(element, newId, 20.0, 20.0);
+          _currentSlide!.addElement(dup);
+          newIds.add(newId);
+        }
+      }
+      _selectedElementIds.clear();
+      _selectedElementIds.addAll(newIds);
+    });
+    _scheduleSlidePreviewCapture();
+  }
+
+  void _copySelectedElements() {
+    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
+    _clipboardElements.clear();
+    for (final id in _selectedElementIds) {
+      final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
+      if (index != -1) {
+        _clipboardElements.add(_currentSlide!.elements[index]);
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Copied ${_clipboardElements.length} element(s)')),
+    );
   }
 
   void _pasteElements() {
@@ -253,6 +259,7 @@ class _EditorPageState extends State<EditorPage> {
       _selectedElementIds.clear();
       _selectedElementIds.addAll(newIds);
     });
+    _scheduleSlidePreviewCapture();
   }
 
   void _nudgeSelected(double dx, double dy) {
@@ -268,6 +275,7 @@ class _EditorPageState extends State<EditorPage> {
         }
       }
     });
+    _scheduleSlidePreviewCapture();
   }
 
   Element _duplicateWithOffset(Element element, String newId, double dx, double dy) {
@@ -279,21 +287,21 @@ class _EditorPageState extends State<EditorPage> {
       return element.copyWith(boundingBox: newBox)._copyWithId(newId);
     } else if (element is ShapeElement) {
       return element.copyWith(boundingBox: newBox)._copyWithId(newId);
+    } else if (element is GroupElement) {
+      return element.copyWith(boundingBox: newBox)._copyWithId(newId);
     }
     return element;
   }
 
   List<double> _getBoundingBox(Element element) {
-    if (element is TextElement) return element.boundingBox;
-    if (element is ImageElement) return element.boundingBox;
-    if (element is ShapeElement) return element.boundingBox;
-    return [0, 0, 100, 100];
+    return element.boundingBox;
   }
 
   Element _copyBox(Element element, List<double> box) {
     if (element is TextElement) return element.copyWith(boundingBox: box);
     if (element is ImageElement) return element.copyWith(boundingBox: box);
     if (element is ShapeElement) return element.copyWith(boundingBox: box);
+    if (element is GroupElement) return element.copyWith(boundingBox: box);
     return element;
   }
 
@@ -308,20 +316,7 @@ class _EditorPageState extends State<EditorPage> {
         _presentation!.slides.add(newSlide);
         _currentSlide = newSlide;
       });
-    }
-  }
-
-  void _deleteCurrentSlide() {
-    if (_presentation != null && _presentation!.slides.isNotEmpty) {
-      setState(() {
-        _presentation!.slides.removeWhere((s) => s.id == _currentSlide?.id);
-        _currentSlide = _presentation!.slides.isNotEmpty
-            ? _presentation!.slides.last
-            : null;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Slide deleted.')),
-      );
+      _scheduleSlidePreviewCapture();
     }
   }
 
@@ -338,13 +333,114 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
+  Widget _buildSlidePreviewCard(Slide slide, int index) {
+    final isSelected = slide == _currentSlide;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: InkWell(
+        onTap: () {
+          setState(() {
+            _currentSlide = slide;
+            _selectedElementIds.clear();
+          });
+          _scheduleSlidePreviewCapture();
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 156,
+          height: 88,
+          decoration: BoxDecoration(
+            color: Colors.grey[850],
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isSelected ? Colors.blueAccent : Colors.grey.shade800,
+              width: isSelected ? 2 : 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: slide.thumbnailBytes != null
+                      ? Image.memory(
+                          slide.thumbnailBytes!,
+                          fit: BoxFit.cover,
+                        )
+                      : Container(
+                          color: Colors.grey[850],
+                          child: Center(
+                            child: Text(
+                              '${index + 1}. ${slide.title}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${index + 1}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                if ((_presentation?.slides.length ?? 0) > 1)
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _presentation!.slides.removeAt(index);
+                          if (_currentSlide == slide) {
+                            _currentSlide = _presentation!.slides.first;
+                          }
+                        });
+                        _scheduleSlidePreviewCapture();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close, size: 12, color: Colors.redAccent),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAddSlideCard() {
     return InkWell(
       onTap: _addNewSlide,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        height: 70,
-        margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+        width: 156,
+        height: 88,
+        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
         child: CustomPaint(
           painter: DashedRectPainter(color: Colors.blueAccent),
           child: const Center(
@@ -369,8 +465,60 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
+  Widget? _buildMultiSelectionOverlay() {
+    if (_currentSlide == null || _selectedElementIds.length < 2) return null;
+    double minX = double.infinity;
+    double minY = double.infinity;
+    double maxX = double.negativeInfinity;
+    double maxY = double.negativeInfinity;
+
+    for (final id in _selectedElementIds) {
+      final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
+      if (index != -1) {
+        final box = _currentSlide!.elements[index].boundingBox;
+        if (box[0] < minX) minX = box[0];
+        if (box[1] < minY) minY = box[1];
+        if (box[0] + box[2] > maxX) maxX = box[0] + box[2];
+        if (box[1] + box[3] > maxY) maxY = box[1] + box[3];
+      }
+    }
+
+    if (minX == double.infinity) return null;
+    final double groupW = maxX - minX;
+    final double groupH = maxY - minY;
+
+    return Positioned(
+      left: minX,
+      top: minY,
+      width: groupW,
+      height: groupH,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) {
+          _dragStartGlobalPosition = details.globalPosition;
+        },
+        onPanUpdate: (details) {
+          if (_dragStartGlobalPosition == null) return;
+          final dx = details.globalPosition.dx - _dragStartGlobalPosition!.dx;
+          final dy = details.globalPosition.dy - _dragStartGlobalPosition!.dy;
+          _nudgeSelected(dx, dy);
+          _dragStartGlobalPosition = details.globalPosition;
+        },
+        onPanEnd: (_) => _dragStartGlobalPosition = null,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.blueAccent, width: 1.5),
+            color: Colors.blueAccent.withValues(alpha: 0.05),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final multiOverlay = _buildMultiSelectionOverlay();
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyG, control: true): _groupSelectedElements,
@@ -400,117 +548,121 @@ class _EditorPageState extends State<EditorPage> {
         autofocus: true,
         child: Scaffold(
           appBar: AppBar(
-            titleSpacing: 0,
-            title: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  const SizedBox(width: 12),
-                  IconButton(
-                    tooltip: 'Save Presentation (Ctrl+S)',
-                    icon: const Icon(Icons.save),
-                    onPressed: _savePresentation,
-                  ),
-                  IconButton(
-                    tooltip: 'Open Presentation',
-                    icon: const Icon(Icons.file_open),
-                    onPressed: () async {
-                      final loaded = await _documentStorage.load(File(_filePath));
-                      if (!context.mounted) return;
-                      if (loaded != null) {
-                        setState(() {
-                          _presentation = loaded;
-                          if (_presentation!.slides.isNotEmpty) {
-                            _currentSlide = _presentation!.slides.first;
-                          }
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Loaded from file!')),
-                        );
-                      }
-                    },
-                  ),
-                  IconButton(
-                    tooltip: 'Delete File from Disk',
-                    icon: const Icon(Icons.delete_forever, color: Colors.redAccent),
-                    onPressed: _deleteFile,
-                  ),
+            backgroundColor: Colors.grey[900],
+            elevation: 0,
+            titleSpacing: 16,
+            title: Row(
+              children: [
+                Text(
+                  _presentation?.title ?? 'Presentation',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(width: 16),
+                const VerticalDivider(width: 16, thickness: 1, indent: 12, endIndent: 12),
+                
+                IconButton(
+                  tooltip: 'Select Tool',
+                  icon: const Icon(Icons.near_me, size: 20),
+                  onPressed: () {},
+                ),
+                IconButton(
+                  tooltip: 'Text Tool',
+                  icon: const Icon(Icons.title, size: 20),
+                  onPressed: () {
+                    if (_currentSlide != null) {
+                      final newEl = TextElement(
+                        id: UniqueKey().toString(),
+                        text: 'New Text',
+                      );
+                      setState(() {
+                        _currentSlide!.elements.add(newEl);
+                        _selectedElementIds.clear();
+                        _selectedElementIds.add(newEl.id);
+                      });
+                      _scheduleSlidePreviewCapture();
+                    }
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Image Tool',
+                  icon: const Icon(Icons.image_outlined, size: 20),
+                  onPressed: () {
+                    if (_currentSlide != null) {
+                      final newEl = ImageElement(
+                        id: UniqueKey().toString(),
+                        imageUrl: 'https://picsum.photos/300/150',
+                      );
+                      setState(() {
+                        _currentSlide!.elements.add(newEl);
+                        _selectedElementIds.clear();
+                        _selectedElementIds.add(newEl.id);
+                      });
+                      _scheduleSlidePreviewCapture();
+                    }
+                  },
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Shape Tools',
+                  icon: const Icon(Icons.rectangle_outlined, size: 20),
+                  onSelected: (shapeType) {
+                    if (_currentSlide != null) {
+                      final newEl = ShapeElement(
+                        id: UniqueKey().toString(),
+                        shapeType: shapeType,
+                      );
+                      setState(() {
+                        _currentSlide!.elements.add(newEl);
+                        _selectedElementIds.clear();
+                        _selectedElementIds.add(newEl.id);
+                      });
+                      _scheduleSlidePreviewCapture();
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'rectangle', child: Text('Rectangle')),
+                    PopupMenuItem(value: 'circle', child: Text('Circle')),
+                    PopupMenuItem(value: 'triangle', child: Text('Triangle')),
+                    PopupMenuItem(value: 'star', child: Text('Star')),
+                  ],
+                ),
 
-                  const VerticalDivider(width: 24, thickness: 1, indent: 10, endIndent: 10),
+                const Spacer(),
 
-                  IconButton(
-                    tooltip: 'Add New Slide',
-                    icon: const Icon(Icons.add_to_photos),
-                    onPressed: _addNewSlide,
-                  ),
-                  IconButton(
-                    tooltip: 'Delete Current Slide',
-                    icon: const Icon(Icons.delete_sweep, color: Colors.orangeAccent),
-                    onPressed: _deleteCurrentSlide,
-                  ),
-
-                  const VerticalDivider(width: 24, thickness: 1, indent: 10, endIndent: 10),
-
-                  IconButton(
-                    tooltip: 'Add Text Element',
-                    icon: const Icon(Icons.title),
-                    onPressed: () {
-                      if (_currentSlide != null) {
-                        final newEl = TextElement(
-                          id: UniqueKey().toString(),
-                          text: 'New Text',
-                        );
-                        setState(() {
-                          _currentSlide!.elements.add(newEl);
-                          _selectedElementIds.clear();
-                          _selectedElementIds.add(newEl.id);
-                        });
-                      }
-                    },
-                  ),
-                  IconButton(
-                    tooltip: 'Add Image Element',
-                    icon: const Icon(Icons.image),
-                    onPressed: () {
-                      if (_currentSlide != null) {
-                        final newEl = ImageElement(
-                          id: UniqueKey().toString(),
-                          imageUrl: 'https://picsum.photos/300/150',
-                        );
-                        setState(() {
-                          _currentSlide!.elements.add(newEl);
-                          _selectedElementIds.clear();
-                          _selectedElementIds.add(newEl.id);
-                        });
-                      }
-                    },
-                  ),
-                  IconButton(
-                    tooltip: 'Add Shape Element',
-                    icon: const Icon(Icons.category),
-                    onPressed: () {
-                      if (_currentSlide != null) {
-                        final newEl = ShapeElement(
-                          id: UniqueKey().toString(),
-                          shapeType: 'rectangle',
-                        );
-                        setState(() {
-                          _currentSlide!.elements.add(newEl);
-                          _selectedElementIds.clear();
-                          _selectedElementIds.add(newEl.id);
-                        });
-                      }
-                    },
-                  ),
-                ],
-              ),
+                IconButton(
+                  tooltip: 'Save (Ctrl+S)',
+                  icon: const Icon(Icons.save_outlined, size: 20),
+                  onPressed: _savePresentation,
+                ),
+                IconButton(
+                  tooltip: 'Open',
+                  icon: const Icon(Icons.folder_open_outlined, size: 20),
+                  onPressed: () async {
+                    final loaded = await _documentStorage.load(File(_filePath));
+                    if (!context.mounted) return;
+                    if (loaded != null) {
+                      setState(() {
+                        _presentation = loaded;
+                        if (_presentation!.slides.isNotEmpty) {
+                          _currentSlide = _presentation!.slides.first;
+                        }
+                      });
+                      _scheduleSlidePreviewCapture();
+                    }
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Delete File',
+                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
+                  onPressed: _deleteFile,
+                ),
+              ],
             ),
           ),
           body: Row(
             mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Left Sidebar - Slides List (Animated Collapsible)
+              // Left Sidebar - Slides Preview List (Animated Collapsible)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
@@ -564,17 +716,7 @@ class _EditorPageState extends State<EditorPage> {
                                       }
 
                                       final slide = _presentation!.slides[index];
-                                      return ListTile(
-                                        title: Text('${index + 1}. ${slide.title}'),
-                                        subtitle: Text(
-                                            '${slide.elements.length} elements'),
-                                        selected: slide == _currentSlide,
-                                        onTap: () {
-                                          setState(() {
-                                            _currentSlide = slide;
-                                          });
-                                        },
-                                      );
+                                      return _buildSlidePreviewCard(slide, index);
                                     },
                                   ),
                                 ),
@@ -647,6 +789,8 @@ class _EditorPageState extends State<EditorPage> {
                                         },
                                       ),
                                     ),
+                                  // ignore: use_null_aware_elements
+                                  if (multiOverlay != null) multiOverlay,
                                 ],
                               ),
                             ),
@@ -684,6 +828,7 @@ class _EditorPageState extends State<EditorPage> {
                                 setState(() {
                                   _currentSlide?.updateElement(updated);
                                 });
+                                _scheduleSlidePreviewCapture();
                               },
                               onMinimize: () {
                                 setState(() => _isPropertiesOpen = false);
@@ -761,6 +906,10 @@ extension _ElementCopyExtension on Element {
         boundingBox: List<double>.from(e.boundingBox),
         rotation: e.rotation,
         cornerRadius: e.cornerRadius,
+        opacity: e.opacity,
+        fillColorHex: e.fillColorHex,
+        strokeColorHex: e.strokeColorHex,
+        strokeWidth: e.strokeWidth,
       );
     } else if (e is ImageElement) {
       return ImageElement(
@@ -769,6 +918,10 @@ extension _ElementCopyExtension on Element {
         boundingBox: List<double>.from(e.boundingBox),
         rotation: e.rotation,
         cornerRadius: e.cornerRadius,
+        opacity: e.opacity,
+        fillColorHex: e.fillColorHex,
+        strokeColorHex: e.strokeColorHex,
+        strokeWidth: e.strokeWidth,
       );
     } else if (e is ShapeElement) {
       return ShapeElement(
@@ -777,6 +930,22 @@ extension _ElementCopyExtension on Element {
         boundingBox: List<double>.from(e.boundingBox),
         rotation: e.rotation,
         cornerRadius: e.cornerRadius,
+        opacity: e.opacity,
+        fillColorHex: e.fillColorHex,
+        strokeColorHex: e.strokeColorHex,
+        strokeWidth: e.strokeWidth,
+      );
+    } else if (e is GroupElement) {
+      return GroupElement(
+        id: newId,
+        elements: e.elements,
+        boundingBox: List<double>.from(e.boundingBox),
+        rotation: e.rotation,
+        cornerRadius: e.cornerRadius,
+        opacity: e.opacity,
+        fillColorHex: e.fillColorHex,
+        strokeColorHex: e.strokeColorHex,
+        strokeWidth: e.strokeWidth,
       );
     }
     return e;

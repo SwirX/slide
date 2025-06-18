@@ -307,6 +307,39 @@ class PropertyInspector extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 6),
+            Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: _parseHexColor(element.fillColorHex),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.white24, width: 1.5),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    key: ValueKey('fill_hex_${element.id}_${element.fillColorHex}'),
+                    initialValue: element.fillColorHex.replaceAll('#', '').toUpperCase(),
+                    style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      prefixText: '# ',
+                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      border: OutlineInputBorder(),
+                    ),
+                    onFieldSubmitted: (val) {
+                      String hex = val.trim();
+                      if (!hex.startsWith('#')) hex = '#$hex';
+                      onUpdate(_copyFillColor(element, hex));
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -316,20 +349,24 @@ class PropertyInspector extends StatelessWidget {
                 '#E91E63',
                 '#FF9800',
                 '#9C27B0',
+                '#00BCD4',
+                '#FFEB3B',
                 '#FFFFFF',
                 '#000000',
               ].map((hex) {
                 return GestureDetector(
                   onTap: () => onUpdate(_copyFillColor(element, hex)),
                   child: Container(
-                    width: 22,
-                    height: 22,
+                    width: 20,
+                    height: 20,
                     decoration: BoxDecoration(
                       color: _parseHexColor(hex),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: element.fillColorHex == hex ? Colors.blueAccent : Colors.grey,
-                        width: element.fillColorHex == hex ? 2 : 1,
+                        color: element.fillColorHex.toUpperCase() == hex.toUpperCase()
+                            ? Colors.blueAccent
+                            : Colors.white24,
+                        width: element.fillColorHex.toUpperCase() == hex.toUpperCase() ? 2 : 1,
                       ),
                     ),
                   ),
