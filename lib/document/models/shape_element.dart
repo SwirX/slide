@@ -3,14 +3,17 @@ import 'package:slide/document/models/element.dart';
 
 class ShapeElement extends Element {
   final String shapeType;
-  final List<double> boundingBox;
 
   ShapeElement({
     required super.id,
     required this.shapeType,
-    this.boundingBox = const [50, 50, 200, 50],
+    super.boundingBox = const [50, 50, 200, 50],
     super.rotation = 0,
     super.cornerRadius = 0,
+    super.opacity = 1.0,
+    super.fillColorHex = '#2196F3',
+    super.strokeColorHex,
+    super.strokeWidth = 0.0,
   }) : super(type: ElementType.shape);
 
   @override
@@ -22,6 +25,10 @@ class ShapeElement extends Element {
       'boundingBox': boundingBox,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
+      'opacity': opacity,
+      'fillColorHex': fillColorHex,
+      'strokeColorHex': strokeColorHex,
+      'strokeWidth': strokeWidth,
     };
   }
 
@@ -30,6 +37,10 @@ class ShapeElement extends Element {
     List<double>? boundingBox,
     double? rotation,
     double? cornerRadius,
+    double? opacity,
+    String? fillColorHex,
+    String? strokeColorHex,
+    double? strokeWidth,
   }) {
     return ShapeElement(
       id: id,
@@ -37,6 +48,10 @@ class ShapeElement extends Element {
       boundingBox: boundingBox ?? this.boundingBox,
       rotation: rotation ?? this.rotation,
       cornerRadius: cornerRadius ?? this.cornerRadius,
+      opacity: opacity ?? this.opacity,
+      fillColorHex: fillColorHex ?? this.fillColorHex,
+      strokeColorHex: strokeColorHex ?? this.strokeColorHex,
+      strokeWidth: strokeWidth ?? this.strokeWidth,
     );
   }
 
@@ -47,6 +62,10 @@ class ShapeElement extends Element {
       boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
+      opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
+      fillColorHex: json['fillColorHex'] ?? '#2196F3',
+      strokeColorHex: json['strokeColorHex'],
+      strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
     );
   }
 }

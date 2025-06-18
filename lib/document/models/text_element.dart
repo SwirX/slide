@@ -5,7 +5,6 @@ class TextElement extends Element {
   final String text;
   final int fontSize;
   final String fontFamily;
-  final List<double> boundingBox;
 
   TextElement({
     required super.id,
@@ -13,9 +12,13 @@ class TextElement extends Element {
     required this.text,
     this.fontSize = 16,
     this.fontFamily = 'Arial',
-    this.boundingBox = const [50, 50, 200, 50],
+    super.boundingBox = const [50, 50, 200, 50],
     super.rotation = 0,
     super.cornerRadius = 0,
+    super.opacity = 1.0,
+    super.fillColorHex = '#2196F3',
+    super.strokeColorHex,
+    super.strokeWidth = 0.0,
   });
 
   @override
@@ -29,6 +32,10 @@ class TextElement extends Element {
       'boundingBox': boundingBox,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
+      'opacity': opacity,
+      'fillColorHex': fillColorHex,
+      'strokeColorHex': strokeColorHex,
+      'strokeWidth': strokeWidth,
     };
   }
 
@@ -39,6 +46,10 @@ class TextElement extends Element {
     List<double>? boundingBox,
     double? rotation,
     double? cornerRadius,
+    double? opacity,
+    String? fillColorHex,
+    String? strokeColorHex,
+    double? strokeWidth,
   }) {
     return TextElement(
       id: id,
@@ -48,6 +59,10 @@ class TextElement extends Element {
       boundingBox: boundingBox ?? this.boundingBox,
       rotation: rotation ?? this.rotation,
       cornerRadius: cornerRadius ?? this.cornerRadius,
+      opacity: opacity ?? this.opacity,
+      fillColorHex: fillColorHex ?? this.fillColorHex,
+      strokeColorHex: strokeColorHex ?? this.strokeColorHex,
+      strokeWidth: strokeWidth ?? this.strokeWidth,
     );
   }
 
@@ -60,6 +75,10 @@ class TextElement extends Element {
       boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
+      opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
+      fillColorHex: json['fillColorHex'] ?? '#2196F3',
+      strokeColorHex: json['strokeColorHex'],
+      strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
     );
   }
 }

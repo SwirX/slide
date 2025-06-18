@@ -1,11 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:slide/document/models/element.dart';
 
 class Slide {
   final String id;
   final String title;
   final List<Element> elements;
+  Uint8List? thumbnailBytes;
 
-  Slide({required this.id, required this.title, required this.elements});
+  Slide({
+    required this.id,
+    required this.title,
+    required this.elements,
+    this.thumbnailBytes,
+  });
 
   Map<String, dynamic> toJson() {
     return {
