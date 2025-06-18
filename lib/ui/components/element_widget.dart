@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Element;
+import 'package:flutter/services.dart';
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
@@ -41,6 +43,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(boundingBox: newBox);
     if (e is ImageElement) return e.copyWith(boundingBox: newBox);
     if (e is ShapeElement) return e.copyWith(boundingBox: newBox);
+    if (e is GroupElement) return e.copyWith(boundingBox: newBox);
     return e;
   }
 
@@ -49,6 +52,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(rotation: newRotation);
     if (e is ImageElement) return e.copyWith(rotation: newRotation);
     if (e is ShapeElement) return e.copyWith(rotation: newRotation);
+    if (e is GroupElement) return e.copyWith(rotation: newRotation);
     return e;
   }
 
@@ -57,6 +61,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ImageElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ShapeElement) return e.copyWith(cornerRadius: newRadius);
+    if (e is GroupElement) return e.copyWith(cornerRadius: newRadius);
     return e;
   }
 
@@ -157,7 +162,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     final double h = box[3];
 
     final double rotationAngle = widget.element.rotation * (math.pi / 180.0);
-    const double pad = 40.0; // Layout hit-padding to encompass all handles
+    const double pad = 40.0;
 
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 150),
@@ -290,7 +295,7 @@ class _ElementWidgetState extends State<ElementWidget> {
                   ),
                 ),
 
-                // Figma-Style Inner Corner Radius Handles (4 Corners)
+                // Inner Corner Radius Handles (4 Corners)
                 Positioned(
                   left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
                   top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
@@ -438,10 +443,24 @@ class _ElementWidgetState extends State<ElementWidget> {
     return [0, 0, 100, 100];
   }
 
+  Color _parseHexColor(String hex) {
+    final cleanHex = hex.replaceAll('#', '');
+    final intVal = int.tryParse(cleanHex, radix: 16) ?? 0x2196F3;
+    return Color(0xFF000000 | intVal);
+  }
+
   Widget _buildInnerContent(Element element) {
+    return Opacity(
+      opacity: element.opacity.clamp(0.0, 1.0),
+      child: _buildRawContent(element),
+    );
+  }
+
+  Widget _buildRawContent(Element element) {
     if (element is TextElement) {
       return _EditableTextContent(
         element: element,
+        onSelect: widget.onSelect,
         onTextSaved: (newText) {
           widget.onUpdate(element.copyWith(text: newText));
         },
@@ -460,22 +479,125 @@ class _ElementWidgetState extends State<ElementWidget> {
         },
       );
     } else if (element is ShapeElement) {
-      return Container(
-        decoration: const BoxDecoration(
-          color: Colors.blue,
+      return CustomPaint(
+        size: Size.infinite,
+        painter: ShapePainter(
+          shapeType: element.shapeType,
+          fillColor: _parseHexColor(element.fillColorHex),
+          strokeColor: element.strokeColorHex != null
+              ? _parseHexColor(element.strokeColorHex!)
+              : null,
+          strokeWidth: element.strokeWidth,
+          cornerRadius: element.cornerRadius,
         ),
+      );
+    } else if (element is GroupElement) {
+      return Stack(
+        clipBehavior: Clip.none,
+        children: element.elements.map((childElement) {
+          final relX = childElement.boundingBox[0] - element.boundingBox[0];
+          final relY = childElement.boundingBox[1] - element.boundingBox[1];
+          return Positioned(
+            left: relX,
+            top: relY,
+            width: childElement.boundingBox[2],
+            height: childElement.boundingBox[3],
+            child: _buildInnerContent(childElement),
+          );
+        }).toList(),
       );
     }
     return const SizedBox.shrink();
   }
 }
 
+class ShapePainter extends CustomPainter {
+  final String shapeType;
+  final Color fillColor;
+  final Color? strokeColor;
+  final double strokeWidth;
+  final double cornerRadius;
+
+  ShapePainter({
+    required this.shapeType,
+    required this.fillColor,
+    this.strokeColor,
+    this.strokeWidth = 2.0,
+    this.cornerRadius = 0.0,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fillPaint = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.fill;
+
+    final path = Path();
+    final type = shapeType.toLowerCase();
+
+    if (type == 'circle') {
+      path.addOval(Rect.fromLTWH(0, 0, size.width, size.height));
+    } else if (type == 'triangle') {
+      path.moveTo(size.width / 2, 0);
+      path.lineTo(size.width, size.height);
+      path.lineTo(0, size.height);
+      path.close();
+    } else if (type == 'star') {
+      final double cx = size.width / 2;
+      final double cy = size.height / 2;
+      final double outerRadius = math.min(size.width, size.height) / 2;
+      final double innerRadius = outerRadius * 0.4;
+      const int points = 5;
+
+      for (int i = 0; i < points * 2; i++) {
+        final double radius = i.isEven ? outerRadius : innerRadius;
+        final double angle = (i * math.pi / points) - (math.pi / 2);
+        final double x = cx + radius * math.cos(angle);
+        final double y = cy + radius * math.sin(angle);
+
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      path.close();
+    } else {
+      path.addRRect(RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, size.width, size.height),
+        Radius.circular(cornerRadius),
+      ));
+    }
+
+    canvas.drawPath(path, fillPaint);
+
+    if (strokeColor != null && strokeWidth > 0) {
+      final strokePaint = Paint()
+        ..color = strokeColor!
+        ..strokeWidth = strokeWidth
+        ..style = PaintingStyle.stroke;
+      canvas.drawPath(path, strokePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant ShapePainter oldDelegate) {
+    return oldDelegate.shapeType != shapeType ||
+        oldDelegate.fillColor != fillColor ||
+        oldDelegate.strokeColor != strokeColor ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.cornerRadius != cornerRadius;
+  }
+}
+
 class _EditableTextContent extends StatefulWidget {
   final TextElement element;
+  final VoidCallback onSelect;
   final ValueChanged<String> onTextSaved;
 
   const _EditableTextContent({
     required this.element,
+    required this.onSelect,
     required this.onTextSaved,
   });
 
@@ -487,6 +609,7 @@ class _EditableTextContentState extends State<_EditableTextContent> {
   bool _isEditing = false;
   late TextEditingController _controller;
   late FocusNode _focusNode;
+  DateTime? _lastTapTime;
 
   @override
   void initState() {
@@ -498,6 +621,18 @@ class _EditableTextContentState extends State<_EditableTextContent> {
         _saveText();
       }
     });
+
+    // Auto-edit if spawned with default "New Text"
+    if (widget.element.text == 'New Text') {
+      _isEditing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _focusNode.requestFocus();
+        _controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _controller.text.length,
+        );
+      });
+    }
   }
 
   @override
@@ -524,36 +659,58 @@ class _EditableTextContentState extends State<_EditableTextContent> {
 
   @override
   Widget build(BuildContext context) {
+    final double fontSize = widget.element.fontSize.toDouble();
+    final textStyle = TextStyle(
+      fontSize: fontSize,
+      height: 1.2,
+      color: Colors.white,
+    );
+    final strutStyle = StrutStyle(
+      fontSize: fontSize,
+      height: 1.2,
+      forceStrutHeight: true,
+    );
+
     if (_isEditing) {
-      return TextField(
-        controller: _controller,
-        focusNode: _focusNode,
-        autofocus: true,
-        maxLines: null,
-        style: TextStyle(
-          fontSize: widget.element.fontSize.toDouble(),
-          color: Colors.white,
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _saveText,
+        },
+        child: TextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          autofocus: true,
+          maxLines: null,
+          style: textStyle,
+          strutStyle: strutStyle,
+          cursorColor: Colors.blueAccent,
+          cursorWidth: 1.5,
+          decoration: const InputDecoration(
+            border: InputBorder.none,
+            isDense: true,
+            contentPadding: EdgeInsets.zero,
+          ),
+          onSubmitted: (_) => _saveText(),
         ),
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-        ),
-        onSubmitted: (_) => _saveText(),
       );
     }
 
     return GestureDetector(
-      onDoubleTap: () {
-        setState(() => _isEditing = true);
-        _focusNode.requestFocus();
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) {
+        widget.onSelect(); // INSTANT SELECTION (0ms delay!)
+        final now = DateTime.now();
+        if (_lastTapTime != null &&
+            now.difference(_lastTapTime!) < const Duration(milliseconds: 300)) {
+          setState(() => _isEditing = true);
+          _focusNode.requestFocus();
+        }
+        _lastTapTime = now;
       },
       child: Text(
         widget.element.text,
-        style: TextStyle(
-          fontSize: widget.element.fontSize.toDouble(),
-          color: Colors.white,
-        ),
+        style: textStyle,
+        strutStyle: strutStyle,
       ),
     );
   }

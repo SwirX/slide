@@ -1,11 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:slide/document/models/element.dart';
 
 class Slide {
   final String id;
   final String title;
   final List<Element> elements;
+  Uint8List? thumbnailBytes;
 
-  Slide({required this.id, required this.title, required this.elements});
+  Slide({
+    required this.id,
+    required this.title,
+    required this.elements,
+    this.thumbnailBytes,
+  });
 
   Map<String, dynamic> toJson() {
     return {
@@ -39,6 +47,38 @@ class Slide {
     final index = elements.indexWhere((e) => e.id == newElement.id);
     if (index != -1) {
       elements[index] = newElement;
+    }
+  }
+
+  void bringToFront(String elementId) {
+    final index = elements.indexWhere((e) => e.id == elementId);
+    if (index != -1 && index < elements.length - 1) {
+      final element = elements.removeAt(index);
+      elements.add(element);
+    }
+  }
+
+  void sendToBack(String elementId) {
+    final index = elements.indexWhere((e) => e.id == elementId);
+    if (index > 0) {
+      final element = elements.removeAt(index);
+      elements.insert(0, element);
+    }
+  }
+
+  void bringForward(String elementId) {
+    final index = elements.indexWhere((e) => e.id == elementId);
+    if (index != -1 && index < elements.length - 1) {
+      final element = elements.removeAt(index);
+      elements.insert(index + 1, element);
+    }
+  }
+
+  void sendBackward(String elementId) {
+    final index = elements.indexWhere((e) => e.id == elementId);
+    if (index > 0) {
+      final element = elements.removeAt(index);
+      elements.insert(index - 1, element);
     }
   }
 }

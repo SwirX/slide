@@ -1,4 +1,5 @@
 import 'package:slide/core/constants/enums.dart';
+import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
@@ -8,12 +9,22 @@ class Element {
   final ElementType type;
   final double rotation;
   final double cornerRadius;
+  final double opacity;
+  final String fillColorHex;
+  final String? strokeColorHex;
+  final double strokeWidth;
+  final List<double> boundingBox;
 
   Element({
     required this.id,
     required this.type,
     this.rotation = 0,
     this.cornerRadius = 0,
+    this.opacity = 1.0,
+    this.fillColorHex = '#2196F3',
+    this.strokeColorHex,
+    this.strokeWidth = 0.0,
+    this.boundingBox = const [50, 50, 200, 50],
   });
 
   Map<String, dynamic> toJson() {
@@ -22,6 +33,11 @@ class Element {
       'type': type.name,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
+      'opacity': opacity,
+      'fillColorHex': fillColorHex,
+      'strokeColorHex': strokeColorHex,
+      'strokeWidth': strokeWidth,
+      'boundingBox': boundingBox,
     };
   }
 
@@ -42,6 +58,8 @@ class Element {
         return ImageElement.fromJson(json);
       case ElementType.shape:
         return ShapeElement.fromJson(json);
+      case ElementType.group:
+        return GroupElement.fromJson(json);
       default:
         throw Exception('Unsupported element type: $type');
     }
