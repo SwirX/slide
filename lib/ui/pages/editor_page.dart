@@ -100,17 +100,8 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _deselectAllElements() {
-    if (_currentSlide != null) {
-      for (final id in _selectedElementIds.toList()) {
-        final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
-        if (index != -1) {
-          final element = _currentSlide!.elements[index];
-          if (element is TextElement && element.text.trim().isEmpty) {
-            _currentSlide!.removeElement(id);
-          }
-        }
-      }
-    }
+    // Empty text boxes are kept alive: the user may have only cleared the
+    // original placeholder and intends to type replacement content.
     setState(() {
       _selectedElementIds.clear();
     });
