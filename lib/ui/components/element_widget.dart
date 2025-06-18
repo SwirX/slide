@@ -7,6 +7,7 @@ import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
+import 'package:slide/ui/components/dashed_rect.dart';
 
 class ElementWidget extends StatefulWidget {
   final Element element;
@@ -707,11 +708,23 @@ class _EditableTextContentState extends State<_EditableTextContent> {
         }
         _lastTapTime = now;
       },
-      child: Text(
-        widget.element.text,
-        style: textStyle,
-        strutStyle: strutStyle,
-      ),
+      child: widget.element.text.isEmpty
+          ? CustomPaint(
+              painter: DashedRectPainter(color: Colors.white30),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  'Add text',
+                  style: textStyle.copyWith(color: Colors.white30),
+                  strutStyle: strutStyle,
+                ),
+              ),
+            )
+          : Text(
+              widget.element.text,
+              style: textStyle,
+              strutStyle: strutStyle,
+            ),
     );
   }
 }
