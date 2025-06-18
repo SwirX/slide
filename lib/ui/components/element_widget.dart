@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Element;
+import 'package:flutter/services.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
@@ -157,7 +158,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     final double h = box[3];
 
     final double rotationAngle = widget.element.rotation * (math.pi / 180.0);
-    const double pad = 40.0; // Layout hit-padding to encompass all handles
+    const double pad = 40.0;
 
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 150),
@@ -290,7 +291,7 @@ class _ElementWidgetState extends State<ElementWidget> {
                   ),
                 ),
 
-                // Figma-Style Inner Corner Radius Handles (4 Corners)
+                // Inner Corner Radius Handles (4 Corners)
                 Positioned(
                   left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
                   top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
@@ -442,6 +443,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (element is TextElement) {
       return _EditableTextContent(
         element: element,
+        onSelect: widget.onSelect,
         onTextSaved: (newText) {
           widget.onUpdate(element.copyWith(text: newText));
         },
@@ -460,48 +462,106 @@ class _ElementWidgetState extends State<ElementWidget> {
         },
       );
     } else if (element is ShapeElement) {
-      return _buildShapeContent(element);
+      return CustomPaint(
+        size: Size.infinite,
+        painter: ShapePainter(
+          shapeType: element.shapeType,
+          fillColor: Colors.blueAccent,
+          cornerRadius: element.cornerRadius,
+        ),
+      );
     }
     return const SizedBox.shrink();
   }
+}
 
-  Widget _buildShapeContent(ShapeElement element) {
-    switch (element.shapeType.toLowerCase()) {
-      case 'circle':
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.blue,
-            shape: BoxShape.circle,
-          ),
-        );
-      case 'triangle':
-        return const FittedBox(
-          fit: BoxFit.contain,
-          child: Icon(Icons.change_history, color: Colors.blue),
-        );
-      case 'star':
-        return const FittedBox(
-          fit: BoxFit.contain,
-          child: Icon(Icons.star, color: Colors.blue),
-        );
-      case 'rectangle':
-      default:
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.blue,
-            borderRadius: BorderRadius.circular(element.cornerRadius),
-          ),
-        );
+class ShapePainter extends CustomPainter {
+  final String shapeType;
+  final Color fillColor;
+  final Color? strokeColor;
+  final double strokeWidth;
+  final double cornerRadius;
+
+  ShapePainter({
+    required this.shapeType,
+    required this.fillColor,
+    this.strokeColor,
+    this.strokeWidth = 2.0,
+    this.cornerRadius = 0.0,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fillPaint = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.fill;
+
+    final path = Path();
+    final type = shapeType.toLowerCase();
+
+    if (type == 'circle') {
+      path.addOval(Rect.fromLTWH(0, 0, size.width, size.height));
+    } else if (type == 'triangle') {
+      path.moveTo(size.width / 2, 0);
+      path.lineTo(size.width, size.height);
+      path.lineTo(0, size.height);
+      path.close();
+    } else if (type == 'star') {
+      final double cx = size.width / 2;
+      final double cy = size.height / 2;
+      final double outerRadius = math.min(size.width, size.height) / 2;
+      final double innerRadius = outerRadius * 0.4;
+      const int points = 5;
+
+      for (int i = 0; i < points * 2; i++) {
+        final double radius = i.isEven ? outerRadius : innerRadius;
+        final double angle = (i * math.pi / points) - (math.pi / 2);
+        final double x = cx + radius * math.cos(angle);
+        final double y = cy + radius * math.sin(angle);
+
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      path.close();
+    } else {
+      path.addRRect(RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, size.width, size.height),
+        Radius.circular(cornerRadius),
+      ));
     }
+
+    canvas.drawPath(path, fillPaint);
+
+    if (strokeColor != null && strokeWidth > 0) {
+      final strokePaint = Paint()
+        ..color = strokeColor!
+        ..strokeWidth = strokeWidth
+        ..style = PaintingStyle.stroke;
+      canvas.drawPath(path, strokePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant ShapePainter oldDelegate) {
+    return oldDelegate.shapeType != shapeType ||
+        oldDelegate.fillColor != fillColor ||
+        oldDelegate.strokeColor != strokeColor ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.cornerRadius != cornerRadius;
   }
 }
 
 class _EditableTextContent extends StatefulWidget {
   final TextElement element;
+  final VoidCallback onSelect;
   final ValueChanged<String> onTextSaved;
 
   const _EditableTextContent({
     required this.element,
+    required this.onSelect,
     required this.onTextSaved,
   });
 
@@ -513,6 +573,7 @@ class _EditableTextContentState extends State<_EditableTextContent> {
   bool _isEditing = false;
   late TextEditingController _controller;
   late FocusNode _focusNode;
+  DateTime? _lastTapTime;
 
   @override
   void initState() {
@@ -524,6 +585,18 @@ class _EditableTextContentState extends State<_EditableTextContent> {
         _saveText();
       }
     });
+
+    // Auto-edit if spawned with default "New Text"
+    if (widget.element.text == 'New Text') {
+      _isEditing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _focusNode.requestFocus();
+        _controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: _controller.text.length,
+        );
+      });
+    }
   }
 
   @override
@@ -563,28 +636,40 @@ class _EditableTextContentState extends State<_EditableTextContent> {
     );
 
     if (_isEditing) {
-      return TextField(
-        controller: _controller,
-        focusNode: _focusNode,
-        autofocus: true,
-        maxLines: null,
-        style: textStyle,
-        strutStyle: strutStyle,
-        cursorColor: Colors.blueAccent,
-        cursorWidth: 1.5,
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _saveText,
+        },
+        child: TextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          autofocus: true,
+          maxLines: null,
+          style: textStyle,
+          strutStyle: strutStyle,
+          cursorColor: Colors.blueAccent,
+          cursorWidth: 1.5,
+          decoration: const InputDecoration(
+            border: InputBorder.none,
+            isDense: true,
+            contentPadding: EdgeInsets.zero,
+          ),
+          onSubmitted: (_) => _saveText(),
         ),
-        onSubmitted: (_) => _saveText(),
       );
     }
 
     return GestureDetector(
-      onDoubleTap: () {
-        setState(() => _isEditing = true);
-        _focusNode.requestFocus();
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) {
+        widget.onSelect(); // INSTANT SELECTION (0ms delay!)
+        final now = DateTime.now();
+        if (_lastTapTime != null &&
+            now.difference(_lastTapTime!) < const Duration(milliseconds: 300)) {
+          setState(() => _isEditing = true);
+          _focusNode.requestFocus();
+        }
+        _lastTapTime = now;
       },
       child: Text(
         widget.element.text,
