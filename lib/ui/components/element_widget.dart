@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/services.dart';
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
@@ -42,6 +43,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(boundingBox: newBox);
     if (e is ImageElement) return e.copyWith(boundingBox: newBox);
     if (e is ShapeElement) return e.copyWith(boundingBox: newBox);
+    if (e is GroupElement) return e.copyWith(boundingBox: newBox);
     return e;
   }
 
@@ -50,6 +52,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(rotation: newRotation);
     if (e is ImageElement) return e.copyWith(rotation: newRotation);
     if (e is ShapeElement) return e.copyWith(rotation: newRotation);
+    if (e is GroupElement) return e.copyWith(rotation: newRotation);
     return e;
   }
 
@@ -58,6 +61,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ImageElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ShapeElement) return e.copyWith(cornerRadius: newRadius);
+    if (e is GroupElement) return e.copyWith(cornerRadius: newRadius);
     return e;
   }
 
@@ -439,7 +443,20 @@ class _ElementWidgetState extends State<ElementWidget> {
     return [0, 0, 100, 100];
   }
 
+  Color _parseHexColor(String hex) {
+    final cleanHex = hex.replaceAll('#', '');
+    final intVal = int.tryParse(cleanHex, radix: 16) ?? 0x2196F3;
+    return Color(0xFF000000 | intVal);
+  }
+
   Widget _buildInnerContent(Element element) {
+    return Opacity(
+      opacity: element.opacity.clamp(0.0, 1.0),
+      child: _buildRawContent(element),
+    );
+  }
+
+  Widget _buildRawContent(Element element) {
     if (element is TextElement) {
       return _EditableTextContent(
         element: element,
@@ -466,9 +483,28 @@ class _ElementWidgetState extends State<ElementWidget> {
         size: Size.infinite,
         painter: ShapePainter(
           shapeType: element.shapeType,
-          fillColor: Colors.blueAccent,
+          fillColor: _parseHexColor(element.fillColorHex),
+          strokeColor: element.strokeColorHex != null
+              ? _parseHexColor(element.strokeColorHex!)
+              : null,
+          strokeWidth: element.strokeWidth,
           cornerRadius: element.cornerRadius,
         ),
+      );
+    } else if (element is GroupElement) {
+      return Stack(
+        clipBehavior: Clip.none,
+        children: element.elements.map((childElement) {
+          final relX = childElement.boundingBox[0] - element.boundingBox[0];
+          final relY = childElement.boundingBox[1] - element.boundingBox[1];
+          return Positioned(
+            left: relX,
+            top: relY,
+            width: childElement.boundingBox[2],
+            height: childElement.boundingBox[3],
+            child: _buildInnerContent(childElement),
+          );
+        }).toList(),
       );
     }
     return const SizedBox.shrink();

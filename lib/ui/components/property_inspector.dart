@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Element;
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
@@ -42,7 +43,38 @@ class PropertyInspector extends StatelessWidget {
     if (element is TextElement) return element.copyWith(cornerRadius: radius);
     if (element is ImageElement) return element.copyWith(cornerRadius: radius);
     if (element is ShapeElement) return element.copyWith(cornerRadius: radius);
+    if (element is GroupElement) return element.copyWith(cornerRadius: radius);
     return element;
+  }
+
+  Element _copyOpacity(Element element, double opacity) {
+    if (element is TextElement) return element.copyWith(opacity: opacity);
+    if (element is ImageElement) return element.copyWith(opacity: opacity);
+    if (element is ShapeElement) return element.copyWith(opacity: opacity);
+    if (element is GroupElement) return element.copyWith(opacity: opacity);
+    return element;
+  }
+
+  Element _copyFillColor(Element element, String hex) {
+    if (element is TextElement) return element.copyWith(fillColorHex: hex);
+    if (element is ImageElement) return element.copyWith(fillColorHex: hex);
+    if (element is ShapeElement) return element.copyWith(fillColorHex: hex);
+    if (element is GroupElement) return element.copyWith(fillColorHex: hex);
+    return element;
+  }
+
+  Element _copyStroke(Element element, double width, String? colorHex) {
+    if (element is TextElement) return element.copyWith(strokeWidth: width, strokeColorHex: colorHex);
+    if (element is ImageElement) return element.copyWith(strokeWidth: width, strokeColorHex: colorHex);
+    if (element is ShapeElement) return element.copyWith(strokeWidth: width, strokeColorHex: colorHex);
+    if (element is GroupElement) return element.copyWith(strokeWidth: width, strokeColorHex: colorHex);
+    return element;
+  }
+
+  Color _parseHexColor(String hex) {
+    final cleanHex = hex.replaceAll('#', '');
+    final intVal = int.tryParse(cleanHex, radix: 16) ?? 0x2196F3;
+    return Color(0xFF000000 | intVal);
   }
 
   List<double> _getBox(Element element) {
@@ -252,6 +284,72 @@ class PropertyInspector extends StatelessWidget {
               max: 100,
               onChanged: (val) {
                 onUpdate(_copyCornerRadius(element, val));
+              },
+            ),
+
+            // Opacity
+            Text(
+              'Opacity: ${(element.opacity * 100).round()}%',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            Slider(
+              value: element.opacity.clamp(0.0, 1.0),
+              min: 0.0,
+              max: 1.0,
+              onChanged: (val) {
+                onUpdate(_copyOpacity(element, val));
+              },
+            ),
+
+            // Fill Color Presets
+            const Text(
+              'Fill Color',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                '#2196F3',
+                '#4CAF50',
+                '#E91E63',
+                '#FF9800',
+                '#9C27B0',
+                '#FFFFFF',
+                '#000000',
+              ].map((hex) {
+                return GestureDetector(
+                  onTap: () => onUpdate(_copyFillColor(element, hex)),
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: _parseHexColor(hex),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: element.fillColorHex == hex ? Colors.blueAccent : Colors.grey,
+                        width: element.fillColorHex == hex ? 2 : 1,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Stroke Width
+            Text(
+              'Stroke Width: ${element.strokeWidth.round()}px',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            Slider(
+              value: element.strokeWidth.clamp(0.0, 20.0),
+              min: 0,
+              max: 20,
+              onChanged: (val) {
+                onUpdate(_copyStroke(element, val, '#FFFFFF'));
               },
             ),
 

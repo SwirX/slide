@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Element;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/presentation.dart';
 import 'package:slide/document/models/shape_element.dart';
@@ -23,6 +27,8 @@ class EditorPage extends StatefulWidget {
 class _EditorPageState extends State<EditorPage> {
   final DocumentStorage _documentStorage = DocumentStorage();
   final String _filePath = '/home/swirx/tmp/presentation.json';
+  final GlobalKey _canvasRepaintKey = GlobalKey();
+  Timer? _previewDebounceTimer;
   Presentation? _presentation;
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
@@ -34,6 +40,36 @@ class _EditorPageState extends State<EditorPage> {
   void initState() {
     super.initState();
     _loadPresentation();
+  }
+
+  @override
+  void dispose() {
+    _previewDebounceTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleSlidePreviewCapture() {
+    _previewDebounceTimer?.cancel();
+    _previewDebounceTimer = Timer(const Duration(seconds: 3), () async {
+      await _captureSlidePreview();
+    });
+  }
+
+  Future<void> _captureSlidePreview() async {
+    try {
+      final RenderRepaintBoundary? boundary = _canvasRepaintKey.currentContext
+          ?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary != null && _currentSlide != null) {
+        final ui.Image image = await boundary.toImage(pixelRatio: 0.25);
+        final ByteData? byteData =
+            await image.toByteData(format: ui.ImageByteFormat.png);
+        if (byteData != null && mounted) {
+          setState(() {
+            _currentSlide!.thumbnailBytes = byteData.buffer.asUint8List();
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   void _loadPresentation() {
@@ -147,6 +183,61 @@ class _EditorPageState extends State<EditorPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Copied ${_clipboardElements.length} element(s)')),
     );
+  }
+
+  void _groupSelectedElements() {
+    if (_currentSlide == null || _selectedElementIds.length < 2) return;
+    final List<Element> selected = [];
+    for (final id in _selectedElementIds) {
+      final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
+      if (index != -1) {
+        selected.add(_currentSlide!.elements[index]);
+      }
+    }
+
+    if (selected.length >= 2) {
+      final newGroupId = UniqueKey().toString();
+      final group = GroupElement.fromElements(
+        id: newGroupId,
+        elements: selected,
+      );
+
+      setState(() {
+        for (final el in selected) {
+          _currentSlide!.removeElement(el.id);
+        }
+        _currentSlide!.addElement(group);
+        _selectedElementIds.clear();
+        _selectedElementIds.add(newGroupId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Elements grouped (Ctrl+G)')),
+      );
+    }
+  }
+
+  void _ungroupSelectedElements() {
+    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
+    final List<String> newSelected = [];
+    setState(() {
+      for (final id in _selectedElementIds.toList()) {
+        final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
+        if (index != -1) {
+          final element = _currentSlide!.elements[index];
+          if (element is GroupElement) {
+            _currentSlide!.removeElement(id);
+            for (final child in element.elements) {
+              _currentSlide!.addElement(child);
+              newSelected.add(child.id);
+            }
+          }
+        }
+      }
+      if (newSelected.isNotEmpty) {
+        _selectedElementIds.clear();
+        _selectedElementIds.addAll(newSelected);
+      }
+    });
   }
 
   void _pasteElements() {
@@ -282,6 +373,10 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyG, control: true): _groupSelectedElements,
+        const SingleActivator(LogicalKeyboardKey.keyG, meta: true): _groupSelectedElements,
+        const SingleActivator(LogicalKeyboardKey.keyG, control: true, shift: true): _ungroupSelectedElements,
+        const SingleActivator(LogicalKeyboardKey.keyG, meta: true, shift: true): _ungroupSelectedElements,
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _savePresentation,
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _savePresentation,
         const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicateSelectedElements,
@@ -532,22 +627,28 @@ class _EditorPageState extends State<EditorPage> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: Stack(
-                              children: [
-                                if (_currentSlide != null)
-                                  ..._currentSlide!.elements.map(
-                                    (element) => ElementWidget(
-                                      key: ValueKey(element.id),
-                                      element: element,
-                                      isSelected: _selectedElementIds.contains(element.id),
-                                      onSelect: () => _handleElementSelection(element.id),
-                                      onUpdate: (updated) {
-                                        setState(() =>
-                                            _currentSlide?.updateElement(updated));
-                                      },
+                            child: RepaintBoundary(
+                              key: _canvasRepaintKey,
+                              child: Stack(
+                                children: [
+                                  if (_currentSlide != null)
+                                    ..._currentSlide!.elements.map(
+                                      (element) => ElementWidget(
+                                        key: ValueKey(element.id),
+                                        element: element,
+                                        isSelected: _selectedElementIds
+                                            .contains(element.id),
+                                        onSelect: () => _handleElementSelection(
+                                            element.id),
+                                        onUpdate: (updated) {
+                                          setState(() => _currentSlide
+                                              ?.updateElement(updated));
+                                          _scheduleSlidePreviewCapture();
+                                        },
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
