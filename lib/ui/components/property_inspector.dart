@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart' hide Element;
+import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
+import 'package:slide/ui/components/color_field.dart';
 
 class PropertyInspector extends StatelessWidget {
   final Element? selectedElement;
   final ValueChanged<Element> onUpdate;
+  final void Function(bool isStroke)? onStartCanvasColorPick;
   final VoidCallback? onMinimize;
   final VoidCallback? onBringToFront;
   final VoidCallback? onSendToBack;
@@ -18,6 +21,7 @@ class PropertyInspector extends StatelessWidget {
     super.key,
     required this.selectedElement,
     required this.onUpdate,
+    this.onStartCanvasColorPick,
     this.onMinimize,
     this.onBringToFront,
     this.onSendToBack,
@@ -69,12 +73,6 @@ class PropertyInspector extends StatelessWidget {
     if (element is ShapeElement) return element.copyWith(strokeWidth: width, strokeColorHex: colorHex);
     if (element is GroupElement) return element.copyWith(strokeWidth: width, strokeColorHex: colorHex);
     return element;
-  }
-
-  Color _parseHexColor(String hex) {
-    final cleanHex = hex.replaceAll('#', '');
-    final intVal = int.tryParse(cleanHex, radix: 16) ?? 0x2196F3;
-    return Color(0xFF000000 | intVal);
   }
 
   List<double> _getBox(Element element) {
@@ -301,43 +299,17 @@ class PropertyInspector extends StatelessWidget {
               },
             ),
 
-            // Fill Color Presets
+            // Fill Color
             const Text(
-              'Fill Color',
+              'Fill',
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 6),
-            Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: _parseHexColor(element.fillColorHex),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.white24, width: 1.5),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
-                    key: ValueKey('fill_hex_${element.id}_${element.fillColorHex}'),
-                    initialValue: element.fillColorHex.replaceAll('#', '').toUpperCase(),
-                    style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      prefixText: '# ',
-                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                      border: OutlineInputBorder(),
-                    ),
-                    onFieldSubmitted: (val) {
-                      String hex = val.trim();
-                      if (!hex.startsWith('#')) hex = '#$hex';
-                      onUpdate(_copyFillColor(element, hex));
-                    },
-                  ),
-                ),
-              ],
+            ColorField(
+              colorHex: element.fillColorHex,
+              onChanged: (hex) => onUpdate(_copyFillColor(element, hex)),
+              onPickFromCanvas:
+                  onStartCanvasColorPick == null ? null : () => onStartCanvasColorPick!(false),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -360,7 +332,7 @@ class PropertyInspector extends StatelessWidget {
                     width: 20,
                     height: 20,
                     decoration: BoxDecoration(
-                      color: _parseHexColor(hex),
+                      color: parseHexColor(hex),
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: element.fillColorHex.toUpperCase() == hex.toUpperCase()
@@ -376,18 +348,37 @@ class PropertyInspector extends StatelessWidget {
 
             const SizedBox(height: 12),
 
-            // Stroke Width
-            Text(
-              'Stroke Width: ${element.strokeWidth.round()}px',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            // Stroke
+            const Text(
+              'Stroke',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
-            Slider(
-              value: element.strokeWidth.clamp(0.0, 20.0),
-              min: 0,
-              max: 20,
-              onChanged: (val) {
-                onUpdate(_copyStroke(element, val, '#FFFFFF'));
-              },
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Slider(
+                    value: element.strokeWidth.clamp(0.0, 20.0),
+                    min: 0,
+                    max: 20,
+                    onChanged: (val) {
+                      onUpdate(_copyStroke(element, val, element.strokeColorHex));
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 96,
+                  child: ColorField(
+                    compact: true,
+                    colorHex: element.strokeColorHex ?? '#FFFFFF',
+                    onChanged: (hex) =>
+                        onUpdate(_copyStroke(element, element.strokeWidth, hex)),
+                    onPickFromCanvas:
+                        onStartCanvasColorPick == null ? null : () => onStartCanvasColorPick!(true),
+                  ),
+                ),
+              ],
             ),
 
             const SizedBox(height: 8),
