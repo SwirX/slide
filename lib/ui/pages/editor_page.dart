@@ -5,7 +5,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/document_storage.dart';
+import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
@@ -15,6 +17,7 @@ import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_widget.dart';
+import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/property_inspector.dart';
 
 class EditorPage extends StatefulWidget {
@@ -37,6 +40,9 @@ class _EditorPageState extends State<EditorPage> {
   bool _isSlidesOpen = true;
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
+  CanvasColorSampler? _activeColorSampler;
+  String? _colorPickElementId;
+  bool _colorPickIsStroke = false;
 
   @override
   void initState() {
@@ -58,6 +64,7 @@ class _EditorPageState extends State<EditorPage> {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _cancelColorPick();
       _deselectAllElements();
       return KeyEventResult.handled;
     }
@@ -68,6 +75,63 @@ class _EditorPageState extends State<EditorPage> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  Future<void> _startCanvasColorPick(String elementId, bool isStroke) async {
+    final CanvasColorSampler? sampler = await CanvasColorSampler.capture(
+      _canvasRepaintKey,
+    );
+    if (sampler == null || !mounted) return;
+    setState(() {
+      _activeColorSampler = sampler;
+      _colorPickElementId = elementId;
+      _colorPickIsStroke = isStroke;
+    });
+  }
+
+  void _applyPickedColor(Color color) {
+    final String? elementId = _colorPickElementId;
+    final bool isStroke = _colorPickIsStroke;
+    _cancelColorPick();
+    if (_currentSlide == null || elementId == null) return;
+    final int index =
+        _currentSlide!.elements.indexWhere((e) => e.id == elementId);
+    if (index == -1) return;
+
+    final Element target = _currentSlide!.elements[index];
+    final String hex = colorToHex(color);
+    late Element updated;
+    if (target is TextElement) {
+      updated = isStroke
+          ? target.copyWith(strokeColorHex: hex)
+          : target.copyWith(fillColorHex: hex);
+    } else if (target is ImageElement) {
+      updated = isStroke
+          ? target.copyWith(strokeColorHex: hex)
+          : target.copyWith(fillColorHex: hex);
+    } else if (target is ShapeElement) {
+      updated = isStroke
+          ? target.copyWith(strokeColorHex: hex)
+          : target.copyWith(fillColorHex: hex);
+    } else if (target is GroupElement) {
+      updated = isStroke
+          ? target.copyWith(strokeColorHex: hex)
+          : target.copyWith(fillColorHex: hex);
+    } else {
+      return;
+    }
+    setState(() => _currentSlide!.updateElement(updated));
+    _scheduleSlidePreviewCapture();
+  }
+
+  void _cancelColorPick() {
+    if (_activeColorSampler == null) return;
+    setState(() {
+      _activeColorSampler?.dispose();
+      _activeColorSampler = null;
+      _colorPickElementId = null;
+      _colorPickIsStroke = false;
+    });
   }
 
   void _scheduleSlidePreviewCapture() {
@@ -807,6 +871,14 @@ class _EditorPageState extends State<EditorPage> {
                                     ),
                                   // ignore: use_null_aware_elements
                                   if (multiOverlay != null) multiOverlay,
+                                  if (_activeColorSampler != null)
+                                    Positioned.fill(
+                                      child: EyedropperOverlay(
+                                        sampler: _activeColorSampler!,
+                                        onPick: _applyPickedColor,
+                                        onCancel: _cancelColorPick,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -845,6 +917,15 @@ class _EditorPageState extends State<EditorPage> {
                                   _currentSlide?.updateElement(updated);
                                 });
                                 _scheduleSlidePreviewCapture();
+                              },
+                              onStartCanvasColorPick: (isStroke) {
+                                final String? targetId =
+                                    _selectedElementIds.isNotEmpty
+                                        ? _selectedElementIds.last
+                                        : null;
+                                if (targetId != null) {
+                                  _startCanvasColorPick(targetId, isStroke);
+                                }
                               },
                               onMinimize: () {
                                 setState(() => _isPropertiesOpen = false);
