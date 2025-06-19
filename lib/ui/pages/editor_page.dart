@@ -36,6 +36,7 @@ class _EditorPageState extends State<EditorPage> {
   Offset? _dragStartGlobalPosition;
   bool _isSlidesOpen = true;
   bool _isPropertiesOpen = true;
+  final FocusNode _canvasFocusNode = FocusNode();
 
   @override
   void initState() {
@@ -46,7 +47,27 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void dispose() {
     _previewDebounceTimer?.cancel();
+    _canvasFocusNode.dispose();
     super.dispose();
+  }
+
+  // Bubbling handler: text fields consume Backspace/Delete while editing, so
+  // any of those keys reaching this node means no text input is active.
+  KeyEventResult _handleCanvasKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _deselectAllElements();
+      return KeyEventResult.handled;
+    }
+    final bool isDeleteKey = event.logicalKey == LogicalKeyboardKey.delete ||
+        event.logicalKey == LogicalKeyboardKey.backspace;
+    if (isDeleteKey) {
+      _deleteSelectedElements();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   void _scheduleSlidePreviewCapture() {
@@ -102,6 +123,8 @@ class _EditorPageState extends State<EditorPage> {
   void _deselectAllElements() {
     // Empty text boxes are kept alive: the user may have only cleared the
     // original placeholder and intends to type replacement content.
+    FocusManager.instance.primaryFocus?.unfocus();
+    _canvasFocusNode.requestFocus();
     setState(() {
       _selectedElementIds.clear();
     });
@@ -112,6 +135,8 @@ class _EditorPageState extends State<EditorPage> {
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
 
+    FocusManager.instance.primaryFocus?.unfocus();
+    _canvasFocusNode.requestFocus();
     setState(() {
       if (isMultiSelect) {
         if (_selectedElementIds.contains(elementId)) {
@@ -524,8 +549,6 @@ class _EditorPageState extends State<EditorPage> {
         const SingleActivator(LogicalKeyboardKey.keyC, meta: true): _copySelectedElements,
         const SingleActivator(LogicalKeyboardKey.keyV, control: true): _pasteElements,
         const SingleActivator(LogicalKeyboardKey.keyV, meta: true): _pasteElements,
-        const SingleActivator(LogicalKeyboardKey.delete): _deleteSelectedElements,
-        const SingleActivator(LogicalKeyboardKey.backspace): _deleteSelectedElements,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _nudgeSelected(-1, 0),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => _nudgeSelected(1, 0),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => _nudgeSelected(0, -1),
@@ -537,6 +560,8 @@ class _EditorPageState extends State<EditorPage> {
       },
       child: Focus(
         autofocus: true,
+        focusNode: _canvasFocusNode,
+        onKeyEvent: _handleCanvasKeyEvent,
         child: Scaffold(
           appBar: AppBar(
             backgroundColor: Colors.grey[900],
