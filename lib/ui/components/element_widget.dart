@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Element;
@@ -450,6 +451,19 @@ class _ElementWidgetState extends State<ElementWidget> {
     return Color(0xFF000000 | intVal);
   }
 
+  Widget _brokenImagePlaceholder(
+    BuildContext context,
+    Object error,
+    StackTrace? stackTrace,
+  ) {
+    return Container(
+      color: Colors.grey.shade800,
+      child: const Center(
+        child: Icon(Icons.broken_image, color: Colors.white54),
+      ),
+    );
+  }
+
   Widget _buildInnerContent(Element element) {
     return Opacity(
       opacity: element.opacity.clamp(0.0, 1.0),
@@ -467,18 +481,18 @@ class _ElementWidgetState extends State<ElementWidget> {
         },
       );
     } else if (element is ImageElement) {
-      return Image.network(
-        element.imageUrl,
-        fit: BoxFit.fill,
-        errorBuilder: (context, error, stackTrace) {
-          return Container(
-            color: Colors.grey.shade800,
-            child: const Center(
-              child: Icon(Icons.broken_image, color: Colors.white54),
-            ),
-          );
-        },
-      );
+      final Widget image = element.imageSource == ImageSource.file
+          ? Image.file(
+              File(element.imageUrl),
+              fit: BoxFit.fill,
+              errorBuilder: _brokenImagePlaceholder,
+            )
+          : Image.network(
+              element.imageUrl,
+              fit: BoxFit.fill,
+              errorBuilder: _brokenImagePlaceholder,
+            );
+      return image;
     } else if (element is ShapeElement) {
       return CustomPaint(
         size: Size.infinite,

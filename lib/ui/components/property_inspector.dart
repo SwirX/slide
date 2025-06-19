@@ -2,8 +2,7 @@ import 'package:flutter/material.dart' hide Element;
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
-import 'package:slide/document/models/image_element.dart';
-import 'package:slide/document/models/shape_element.dart';
+import 'package:slide/document/models/image_element.dart';import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/color_field.dart';
 
@@ -11,6 +10,7 @@ class PropertyInspector extends StatelessWidget {
   final Element? selectedElement;
   final ValueChanged<Element> onUpdate;
   final void Function(bool isStroke)? onStartCanvasColorPick;
+  final VoidCallback? onPickLocalImage;
   final VoidCallback? onMinimize;
   final VoidCallback? onBringToFront;
   final VoidCallback? onSendToBack;
@@ -22,6 +22,7 @@ class PropertyInspector extends StatelessWidget {
     required this.selectedElement,
     required this.onUpdate,
     this.onStartCanvasColorPick,
+    this.onPickLocalImage,
     this.onMinimize,
     this.onBringToFront,
     this.onSendToBack,
@@ -442,6 +443,17 @@ class PropertyInspector extends StatelessWidget {
                 onFieldSubmitted: (val) {
                   onUpdate(element.copyWith(imageUrl: val));
                 },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Source: ${element.imageSource == ImageSource.file ? 'Local file' : 'Network URL'}',
+                style: const TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.folder_open, size: 16),
+                label: const Text('Choose from disk', style: TextStyle(fontSize: 12)),
+                onPressed: onPickLocalImage,
               ),
             ] else if (element is ShapeElement) ...[
               const Text('Shape Type', style: TextStyle(fontSize: 12, color: Colors.grey)),
