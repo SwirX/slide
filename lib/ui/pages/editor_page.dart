@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/utils/hex_color.dart';
@@ -132,6 +133,32 @@ class _EditorPageState extends State<EditorPage> {
       _colorPickElementId = null;
       _colorPickIsStroke = false;
     });
+  }
+
+  Future<void> _pickLocalImage(String elementId) async {
+    const XTypeGroup imageGroup = XTypeGroup(
+      label: 'Images',
+      extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+    );
+    final XFile? file =
+        await openFile(acceptedTypeGroups: [imageGroup]).catchError((_) => null);
+    if (file == null || _currentSlide == null || !mounted) return;
+
+    final int index =
+        _currentSlide!.elements.indexWhere((e) => e.id == elementId);
+    if (index == -1 || _currentSlide!.elements[index] is! ImageElement) return;
+
+    final ImageElement target =
+        _currentSlide!.elements[index] as ImageElement;
+    setState(() {
+      _currentSlide!.updateElement(
+        target.copyWith(
+          imageUrl: file.path,
+          imageSource: ImageSource.file,
+        ),
+      );
+    });
+    _scheduleSlidePreviewCapture();
   }
 
   void _scheduleSlidePreviewCapture() {
@@ -927,6 +954,13 @@ class _EditorPageState extends State<EditorPage> {
                                   _startCanvasColorPick(targetId, isStroke);
                                 }
                               },
+                              onPickLocalImage: () {
+                                final String? targetId =
+                                    _selectedElementIds.isNotEmpty
+                                        ? _selectedElementIds.last
+                                        : null;
+                                if (targetId != null) _pickLocalImage(targetId);
+                              },
                               onMinimize: () {
                                 setState(() => _isPropertiesOpen = false);
                               },
@@ -1012,6 +1046,7 @@ extension _ElementCopyExtension on Element {
       return ImageElement(
         id: newId,
         imageUrl: e.imageUrl,
+        imageSource: e.imageSource,
         boundingBox: List<double>.from(e.boundingBox),
         rotation: e.rotation,
         cornerRadius: e.cornerRadius,
