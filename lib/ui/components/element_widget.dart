@@ -674,22 +674,44 @@ class _EditableTextContentState extends State<_EditableTextContent> {
 
   @override
   Widget build(BuildContext context) {
-    final double fontSize = widget.element.fontSize.toDouble();
-    final textStyle = TextStyle(
+    final TextElement element = widget.element;
+    final double fontSize = element.fontSize.toDouble();
+    final TextStyle textStyle = TextStyle(
       fontSize: fontSize,
       height: 1.2,
       color: Colors.white,
+      fontFamily: element.fontFamily,
+      fontWeight: FontWeight.values.firstWhere(
+        (weight) => weight.value == element.fontWeightValue,
+        orElse: () => FontWeight.w400,
+      ),
+      fontStyle: element.isItalic ? FontStyle.italic : FontStyle.normal,
+      decoration: _textDecoration(),
+      decorationColor: Colors.white,
+      decorationThickness: 1.4,
     );
-    final strutStyle = StrutStyle(
+    final StrutStyle strutStyle = StrutStyle(
       fontSize: fontSize,
       height: 1.2,
       forceStrutHeight: true,
+      fontFamily: element.fontFamily,
+      fontWeight: textStyle.fontWeight,
+      fontStyle: textStyle.fontStyle,
     );
+    final TextAlign textAlign = _resolveHorizontalAlignment();
 
     if (_isEditing) {
       return CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): _saveText,
+          const SingleActivator(LogicalKeyboardKey.enter, control: true):
+              _saveText,
+          const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+              _saveText,
+          const SingleActivator(LogicalKeyboardKey.numpadEnter, control: true):
+              _saveText,
+          const SingleActivator(LogicalKeyboardKey.numpadEnter, meta: true):
+              _saveText,
         },
         child: TextField(
           controller: _controller,
@@ -698,6 +720,7 @@ class _EditableTextContentState extends State<_EditableTextContent> {
           maxLines: null,
           style: textStyle,
           strutStyle: strutStyle,
+          textAlign: textAlign,
           cursorColor: Colors.blueAccent,
           cursorWidth: 1.5,
           decoration: const InputDecoration(
@@ -722,23 +745,64 @@ class _EditableTextContentState extends State<_EditableTextContent> {
         }
         _lastTapTime = now;
       },
-      child: widget.element.text.isEmpty
-          ? CustomPaint(
-              painter: DashedRectPainter(color: Colors.white30),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  'Add text',
-                  style: textStyle.copyWith(color: Colors.white30),
+      child: SizedBox.expand(
+        child: Align(
+          alignment: _resolveBoxAlignment(),
+          child: element.text.isEmpty
+              ? CustomPaint(
+                  painter: DashedRectPainter(color: Colors.white30),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Text(
+                      'Add text',
+                      style: textStyle.copyWith(color: Colors.white30),
+                      strutStyle: strutStyle,
+                      textAlign: textAlign,
+                    ),
+                  ),
+                )
+              : Text(
+                  element.text,
+                  style: textStyle,
                   strutStyle: strutStyle,
+                  textAlign: textAlign,
                 ),
-              ),
-            )
-          : Text(
-              widget.element.text,
-              style: textStyle,
-              strutStyle: strutStyle,
-            ),
+        ),
+      ),
     );
+  }
+
+  TextDecoration _textDecoration() {
+    final List<TextDecoration> decorations = [
+      if (widget.element.isUnderline) TextDecoration.underline,
+      if (widget.element.isStrikethrough) TextDecoration.lineThrough,
+    ];
+    return TextDecoration.combine(decorations);
+  }
+
+  TextAlign _resolveHorizontalAlignment() {
+    switch (widget.element.horizontalAlignment) {
+      case 'center':
+        return TextAlign.center;
+      case 'right':
+        return TextAlign.right;
+      default:
+        return TextAlign.left;
+    }
+  }
+
+  Alignment _resolveBoxAlignment() {
+    final double horizontal = switch (widget.element.horizontalAlignment) {
+      'center' => 0.0,
+      'right' => 1.0,
+      _ => -1.0,
+    };
+    final double vertical = switch (widget.element.verticalAlignment) {
+      'center' => 0.0,
+      'bottom' => 1.0,
+      _ => -1.0,
+    };
+    return Alignment(horizontal, vertical);
   }
 }

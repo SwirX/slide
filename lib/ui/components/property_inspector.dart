@@ -5,6 +5,7 @@ import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/color_field.dart';
+import 'package:slide/ui/components/inspector/text_typography_section.dart';
 
 class PropertyInspector extends StatelessWidget {
   final Element? selectedElement;
@@ -425,14 +426,9 @@ class PropertyInspector extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 12),
-              Text('Font Size: ${element.fontSize}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-              Slider(
-                value: element.fontSize.toDouble().clamp(8.0, 72.0),
-                min: 8,
-                max: 72,
-                onChanged: (val) {
-                  onUpdate(element.copyWith(fontSize: val.round()));
-                },
+              TextTypographySection(
+                element: element,
+                onUpdate: onUpdate,
               ),
             ] else if (element is ImageElement) ...[
               const Text('Image URL', style: TextStyle(fontSize: 12, color: Colors.grey)),
