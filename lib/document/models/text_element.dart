@@ -5,21 +5,44 @@ class TextElement extends Element {
   final String text;
   final int fontSize;
   final String fontFamily;
+  final int fontWeightValue;
+  final bool isItalic;
+  final bool isUnderline;
+  final bool isStrikethrough;
+  final String horizontalAlignment;
+  final String verticalAlignment;
 
   TextElement({
     required super.id,
     super.type = ElementType.text,
     required this.text,
     this.fontSize = 16,
-    this.fontFamily = 'Arial',
+    this.fontFamily = 'Inter',
+    this.fontWeightValue = 400,
+    this.isItalic = false,
+    this.isUnderline = false,
+    this.isStrikethrough = false,
+    this.horizontalAlignment = 'left',
+    this.verticalAlignment = 'top',
     super.boundingBox = const [50, 50, 200, 50],
     super.rotation = 0,
     super.cornerRadius = 0,
     super.opacity = 1.0,
-    super.fillColorHex = '#2196F3',
+    super.fillColorHex = '#FFFFFF',
     super.strokeColorHex,
     super.strokeWidth = 0.0,
   });
+
+  Map<String, dynamic> typographyToJson() {
+    return {
+      'fontWeightValue': fontWeightValue,
+      'isItalic': isItalic,
+      'isUnderline': isUnderline,
+      'isStrikethrough': isStrikethrough,
+      'horizontalAlignment': horizontalAlignment,
+      'verticalAlignment': verticalAlignment,
+    };
+  }
 
   @override
   Map<String, dynamic> toJson() {
@@ -29,6 +52,7 @@ class TextElement extends Element {
       'text': text,
       'fontSize': fontSize,
       'fontFamily': fontFamily,
+      ...typographyToJson(),
       'boundingBox': boundingBox,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
@@ -43,6 +67,12 @@ class TextElement extends Element {
     String? text,
     int? fontSize,
     String? fontFamily,
+    int? fontWeightValue,
+    bool? isItalic,
+    bool? isUnderline,
+    bool? isStrikethrough,
+    String? horizontalAlignment,
+    String? verticalAlignment,
     List<double>? boundingBox,
     double? rotation,
     double? cornerRadius,
@@ -56,6 +86,12 @@ class TextElement extends Element {
       text: text ?? this.text,
       fontSize: fontSize ?? this.fontSize,
       fontFamily: fontFamily ?? this.fontFamily,
+      fontWeightValue: fontWeightValue ?? this.fontWeightValue,
+      isItalic: isItalic ?? this.isItalic,
+      isUnderline: isUnderline ?? this.isUnderline,
+      isStrikethrough: isStrikethrough ?? this.isStrikethrough,
+      horizontalAlignment: horizontalAlignment ?? this.horizontalAlignment,
+      verticalAlignment: verticalAlignment ?? this.verticalAlignment,
       boundingBox: boundingBox ?? this.boundingBox,
       rotation: rotation ?? this.rotation,
       cornerRadius: cornerRadius ?? this.cornerRadius,
@@ -69,14 +105,20 @@ class TextElement extends Element {
   factory TextElement.fromJson(Map<String, dynamic> json) {
     return TextElement(
       id: json['id'],
-      text: json['text'],
+      text: json['text'] ?? '',
       fontSize: json['fontSize'] ?? 16,
-      fontFamily: json['fontFamily'] ?? 'Arial',
+      fontFamily: json['fontFamily'] ?? 'Inter',
+      fontWeightValue: json['fontWeightValue'] ?? 400,
+      isItalic: json['isItalic'] ?? false,
+      isUnderline: json['isUnderline'] ?? false,
+      isStrikethrough: json['isStrikethrough'] ?? false,
+      horizontalAlignment: json['horizontalAlignment'] ?? 'left',
+      verticalAlignment: json['verticalAlignment'] ?? 'top',
       boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
       opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
-      fillColorHex: json['fillColorHex'] ?? '#2196F3',
+      fillColorHex: json['fillColorHex'] ?? '#FFFFFF',
       strokeColorHex: json['strokeColorHex'],
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
     );
