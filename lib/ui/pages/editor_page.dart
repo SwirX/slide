@@ -20,6 +20,7 @@ import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_widget.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/property_inspector.dart';
+import 'package:slide/ui/controllers/editor_history.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key});
@@ -44,6 +45,7 @@ class _EditorPageState extends State<EditorPage> {
   CanvasColorSampler? _activeColorSampler;
   String? _colorPickElementId;
   bool _colorPickIsStroke = false;
+  final EditorHistory _history = EditorHistory();
 
   @override
   void initState() {
@@ -56,6 +58,41 @@ class _EditorPageState extends State<EditorPage> {
     _previewDebounceTimer?.cancel();
     _canvasFocusNode.dispose();
     super.dispose();
+  }
+
+  void _mutate(VoidCallback mutation, {String? coalesceKey}) {
+    setState(mutation);
+    if (_presentation != null) {
+      _history.capture(_presentation!, coalesceKey: coalesceKey);
+    }
+  }
+
+  void _undoLastChange() {
+    final PresentationSnapshot? snapshot = _history.undo();
+    if (snapshot == null) return;
+    _restoreSnapshot(snapshot);
+  }
+
+  void _redoLastChange() {
+    final PresentationSnapshot? snapshot = _history.redo();
+    if (snapshot == null) return;
+    _restoreSnapshot(snapshot);
+  }
+
+  void _restoreSnapshot(PresentationSnapshot snapshot) {
+    final String currentSlideId = _currentSlide?.id ?? '';
+    setState(() {
+      _presentation = snapshot.parse();
+      _currentSlide = _presentation!.slides.firstWhere(
+        (slide) => slide.id == currentSlideId,
+        orElse: () => _presentation!.slides.first,
+      );
+      _selectedElementIds.removeWhere(
+        (id) => _currentSlide!.elements.every((element) => element.id != id),
+      );
+    });
+    _history.notifyExternalRestore();
+    _scheduleSlidePreviewCapture();
   }
 
   // Bubbling handler: text fields consume Backspace/Delete while editing, so
@@ -121,7 +158,8 @@ class _EditorPageState extends State<EditorPage> {
     } else {
       return;
     }
-    setState(() => _currentSlide!.updateElement(updated));
+    _mutate(() => _currentSlide!.updateElement(updated),
+        coalesceKey: 'color:$elementId');
     _scheduleSlidePreviewCapture();
   }
 
@@ -150,14 +188,14 @@ class _EditorPageState extends State<EditorPage> {
 
     final ImageElement target =
         _currentSlide!.elements[index] as ImageElement;
-    setState(() {
+    _mutate(() {
       _currentSlide!.updateElement(
         target.copyWith(
           imageUrl: file.path,
           imageSource: ImageSource.file,
         ),
       );
-    });
+    }, coalesceKey: 'image-file:$elementId');
     _scheduleSlidePreviewCapture();
   }
 
@@ -195,6 +233,7 @@ class _EditorPageState extends State<EditorPage> {
             _currentSlide = _presentation!.slides.first;
           }
         });
+        _history.baseline(_presentation!);
         _scheduleSlidePreviewCapture();
       });
     } else {
@@ -208,6 +247,7 @@ class _EditorPageState extends State<EditorPage> {
         );
         _currentSlide = _presentation!.slides.first;
       });
+      _history.baseline(_presentation!);
     }
   }
 
@@ -259,14 +299,14 @@ class _EditorPageState extends State<EditorPage> {
         elements: selected,
       );
 
-      setState(() {
+      _mutate(() {
         for (final el in selected) {
           _currentSlide!.removeElement(el.id);
         }
         _currentSlide!.addElement(group);
         _selectedElementIds.clear();
         _selectedElementIds.add(newGroupId);
-      });
+      }, coalesceKey: 'group');
       _scheduleSlidePreviewCapture();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Elements grouped (Ctrl+G)')),
@@ -277,7 +317,7 @@ class _EditorPageState extends State<EditorPage> {
   void _ungroupSelectedElements() {
     if (_currentSlide == null || _selectedElementIds.isEmpty) return;
     final List<String> newSelected = [];
-    setState(() {
+    _mutate(() {
       for (final id in _selectedElementIds.toList()) {
         final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
         if (index != -1) {
@@ -295,7 +335,7 @@ class _EditorPageState extends State<EditorPage> {
         _selectedElementIds.clear();
         _selectedElementIds.addAll(newSelected);
       }
-    });
+    }, coalesceKey: 'ungroup');
     _scheduleSlidePreviewCapture();
   }
 
@@ -310,19 +350,19 @@ class _EditorPageState extends State<EditorPage> {
 
   void _deleteSelectedElements() {
     if (_currentSlide == null || _selectedElementIds.isEmpty) return;
-    setState(() {
+    _mutate(() {
       for (final id in _selectedElementIds.toList()) {
         _currentSlide!.removeElement(id);
       }
       _selectedElementIds.clear();
-    });
+    }, coalesceKey: 'delete');
     _scheduleSlidePreviewCapture();
   }
 
   void _duplicateSelectedElements() {
     if (_currentSlide == null || _selectedElementIds.isEmpty) return;
     final List<String> newIds = [];
-    setState(() {
+    _mutate(() {
       for (final id in _selectedElementIds.toList()) {
         final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
         if (index != -1) {
@@ -335,7 +375,7 @@ class _EditorPageState extends State<EditorPage> {
       }
       _selectedElementIds.clear();
       _selectedElementIds.addAll(newIds);
-    });
+    }, coalesceKey: 'duplicate');
     _scheduleSlidePreviewCapture();
   }
 
@@ -356,7 +396,7 @@ class _EditorPageState extends State<EditorPage> {
   void _pasteElements() {
     if (_currentSlide == null || _clipboardElements.isEmpty) return;
     final List<String> newIds = [];
-    setState(() {
+    _mutate(() {
       for (final element in _clipboardElements) {
         final newId = UniqueKey().toString();
         final pasted = _duplicateWithOffset(element, newId, 20.0, 20.0);
@@ -365,13 +405,13 @@ class _EditorPageState extends State<EditorPage> {
       }
       _selectedElementIds.clear();
       _selectedElementIds.addAll(newIds);
-    });
+    }, coalesceKey: 'paste');
     _scheduleSlidePreviewCapture();
   }
 
   void _nudgeSelected(double dx, double dy) {
     if (_currentSlide == null || _selectedElementIds.isEmpty) return;
-    setState(() {
+    _mutate(() {
       for (final id in _selectedElementIds) {
         final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
         if (index != -1) {
@@ -381,7 +421,7 @@ class _EditorPageState extends State<EditorPage> {
           _currentSlide!.updateElement(updated);
         }
       }
-    });
+    }, coalesceKey: 'nudge');
     _scheduleSlidePreviewCapture();
   }
 
@@ -414,7 +454,7 @@ class _EditorPageState extends State<EditorPage> {
 
   void _addNewSlide() {
     if (_presentation != null) {
-      setState(() {
+      _mutate(() {
         final newSlide = Slide(
           id: UniqueKey().toString(),
           title: 'Slide ${_presentation!.slides.length + 1}',
@@ -422,7 +462,7 @@ class _EditorPageState extends State<EditorPage> {
         );
         _presentation!.slides.add(newSlide);
         _currentSlide = newSlide;
-      });
+      }, coalesceKey: 'add-slide');
       _scheduleSlidePreviewCapture();
     }
   }
@@ -514,12 +554,12 @@ class _EditorPageState extends State<EditorPage> {
                     top: 6,
                     child: GestureDetector(
                       onTap: () {
-                        setState(() {
+                        _mutate(() {
                           _presentation!.slides.removeAt(index);
                           if (_currentSlide == slide) {
                             _currentSlide = _presentation!.slides.first;
                           }
-                        });
+                        }, coalesceKey: 'delete-slide');
                         _scheduleSlidePreviewCapture();
                       },
                       child: Container(
@@ -633,6 +673,12 @@ class _EditorPageState extends State<EditorPage> {
         const SingleActivator(LogicalKeyboardKey.keyG, control: true, shift: true): _ungroupSelectedElements,
         const SingleActivator(LogicalKeyboardKey.keyG, meta: true, shift: true): _ungroupSelectedElements,
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _savePresentation,
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undoLastChange,
+        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _undoLastChange,
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true): _redoLastChange,
+        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true): _redoLastChange,
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redoLastChange,
+        const SingleActivator(LogicalKeyboardKey.keyY, meta: true): _redoLastChange,
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _savePresentation,
         const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicateSelectedElements,
         const SingleActivator(LogicalKeyboardKey.keyD, meta: true): _duplicateSelectedElements,
@@ -681,11 +727,11 @@ class _EditorPageState extends State<EditorPage> {
                         id: UniqueKey().toString(),
                         text: 'New Text',
                       );
-                      setState(() {
+                      _mutate(() {
                         _currentSlide!.elements.add(newEl);
                         _selectedElementIds.clear();
                         _selectedElementIds.add(newEl.id);
-                      });
+                      }, coalesceKey: 'add-element');
                       _scheduleSlidePreviewCapture();
                     }
                   },
@@ -699,11 +745,11 @@ class _EditorPageState extends State<EditorPage> {
                         id: UniqueKey().toString(),
                         imageUrl: 'https://picsum.photos/300/150',
                       );
-                      setState(() {
+                      _mutate(() {
                         _currentSlide!.elements.add(newEl);
                         _selectedElementIds.clear();
                         _selectedElementIds.add(newEl.id);
-                      });
+                      }, coalesceKey: 'add-element');
                       _scheduleSlidePreviewCapture();
                     }
                   },
@@ -722,11 +768,11 @@ class _EditorPageState extends State<EditorPage> {
                         strokeColorHex: isOpenShape ? '#FFFFFF' : null,
                         strokeWidth: isOpenShape ? 2.0 : 0.0,
                       );
-                      setState(() {
+                      _mutate(() {
                         _currentSlide!.elements.add(newEl);
                         _selectedElementIds.clear();
                         _selectedElementIds.add(newEl.id);
-                      });
+                      }, coalesceKey: 'add-element');
                       _scheduleSlidePreviewCapture();
                     }
                   },
@@ -738,6 +784,17 @@ class _EditorPageState extends State<EditorPage> {
                     PopupMenuItem(value: 'line', child: Text('Line')),
                     PopupMenuItem(value: 'arrow', child: Text('Arrow')),
                   ],
+                ),
+
+                IconButton(
+                  tooltip: 'Undo (Ctrl+Z)',
+                  icon: const Icon(Icons.undo, size: 20),
+                  onPressed: _history.canUndo ? _undoLastChange : null,
+                ),
+                IconButton(
+                  tooltip: 'Redo (Ctrl+Shift+Z)',
+                  icon: const Icon(Icons.redo, size: 20),
+                  onPressed: _history.canRedo ? _redoLastChange : null,
                 ),
 
                 const Spacer(),
@@ -897,8 +954,11 @@ class _EditorPageState extends State<EditorPage> {
                                         onSelect: () => _handleElementSelection(
                                             element.id),
                                         onUpdate: (updated) {
-                                          setState(() => _currentSlide
-                                              ?.updateElement(updated));
+                                          _mutate(
+                                            () => _currentSlide
+                                                ?.updateElement(updated),
+                                            coalesceKey: 'edit:${element.id}',
+                                          );
                                           _scheduleSlidePreviewCapture();
                                         },
                                       ),
@@ -947,9 +1007,10 @@ class _EditorPageState extends State<EditorPage> {
                                         )
                                       : null,
                               onUpdate: (updated) {
-                                setState(() {
-                                  _currentSlide?.updateElement(updated);
-                                });
+                                _mutate(
+                                  () => _currentSlide?.updateElement(updated),
+                                  coalesceKey: 'inspector:${updated.id}',
+                                );
                                 _scheduleSlidePreviewCapture();
                               },
                               onStartCanvasColorPick: (isStroke) {
