@@ -9,6 +9,7 @@ import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
+import 'package:slide/ui/painters/shape_painter.dart';
 
 class ElementWidget extends StatefulWidget {
   final Element element;
@@ -218,14 +219,14 @@ class _ElementWidgetState extends State<ElementWidget> {
                         border: widget.isSelected
                             ? Border.all(color: Colors.blueAccent, width: 2.0)
                             : Border.all(color: Colors.transparent),
-                        borderRadius: BorderRadius.circular(
-                          widget.element.cornerRadius,
-                        ),
+                        borderRadius:
+                            BorderRadius.circular(_boundingClipRadius()),
                       ),
+                      // Shapes round their own geometry; the bounding box
+                      // must stay unclipped or triangle/star tips get cut.
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          widget.element.cornerRadius,
-                        ),
+                        borderRadius:
+                            BorderRadius.circular(_boundingClipRadius()),
                         child: _buildInnerContent(widget.element),
                       ),
                     ),
@@ -464,6 +465,11 @@ class _ElementWidgetState extends State<ElementWidget> {
     );
   }
 
+  double _boundingClipRadius() {
+    if (widget.element is ShapeElement) return 0;
+    return widget.element.cornerRadius;
+  }
+
   Widget _buildInnerContent(Element element) {
     return Opacity(
       opacity: element.opacity.clamp(0.0, 1.0),
@@ -523,85 +529,6 @@ class _ElementWidgetState extends State<ElementWidget> {
       );
     }
     return const SizedBox.shrink();
-  }
-}
-
-class ShapePainter extends CustomPainter {
-  final String shapeType;
-  final Color fillColor;
-  final Color? strokeColor;
-  final double strokeWidth;
-  final double cornerRadius;
-
-  ShapePainter({
-    required this.shapeType,
-    required this.fillColor,
-    this.strokeColor,
-    this.strokeWidth = 2.0,
-    this.cornerRadius = 0.0,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fillPaint = Paint()
-      ..color = fillColor
-      ..style = PaintingStyle.fill;
-
-    final path = Path();
-    final type = shapeType.toLowerCase();
-
-    if (type == 'circle') {
-      path.addOval(Rect.fromLTWH(0, 0, size.width, size.height));
-    } else if (type == 'triangle') {
-      path.moveTo(size.width / 2, 0);
-      path.lineTo(size.width, size.height);
-      path.lineTo(0, size.height);
-      path.close();
-    } else if (type == 'star') {
-      final double cx = size.width / 2;
-      final double cy = size.height / 2;
-      final double outerRadius = math.min(size.width, size.height) / 2;
-      final double innerRadius = outerRadius * 0.4;
-      const int points = 5;
-
-      for (int i = 0; i < points * 2; i++) {
-        final double radius = i.isEven ? outerRadius : innerRadius;
-        final double angle = (i * math.pi / points) - (math.pi / 2);
-        final double x = cx + radius * math.cos(angle);
-        final double y = cy + radius * math.sin(angle);
-
-        if (i == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      path.close();
-    } else {
-      path.addRRect(RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, 0, size.width, size.height),
-        Radius.circular(cornerRadius),
-      ));
-    }
-
-    canvas.drawPath(path, fillPaint);
-
-    if (strokeColor != null && strokeWidth > 0) {
-      final strokePaint = Paint()
-        ..color = strokeColor!
-        ..strokeWidth = strokeWidth
-        ..style = PaintingStyle.stroke;
-      canvas.drawPath(path, strokePaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant ShapePainter oldDelegate) {
-    return oldDelegate.shapeType != shapeType ||
-        oldDelegate.fillColor != fillColor ||
-        oldDelegate.strokeColor != strokeColor ||
-        oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.cornerRadius != cornerRadius;
   }
 }
 
