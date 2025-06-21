@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:slide/ui/utils/rounded_polygon_path.dart';
 
@@ -21,20 +23,30 @@ class ShapePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint fillPaint = Paint()
-      ..color = fillColor
-      ..style = PaintingStyle.fill;
-
     final Path path = _buildGeometryPath(size);
+    final bool isOpenShape =
+        shapeType.toLowerCase() == 'line' || shapeType.toLowerCase() == 'arrow';
 
-    canvas.drawPath(path, fillPaint);
+    if (!isOpenShape) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = fillColor
+          ..style = PaintingStyle.fill,
+      );
+    }
 
-    if (strokeColor != null && strokeWidth > 0) {
-      final Paint strokePaint = Paint()
-        ..color = strokeColor!
-        ..strokeWidth = strokeWidth
-        ..style = PaintingStyle.stroke;
-      canvas.drawPath(path, strokePaint);
+    final Color? effectiveStroke =
+        strokeColor ?? (isOpenShape ? fillColor : null);
+    if (effectiveStroke != null && strokeWidth > 0) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = effectiveStroke
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke,
+      );
     }
   }
 
@@ -46,12 +58,46 @@ class ShapePainter extends CustomPainter {
         return buildRoundedPolygonPath(triangleVertices(size), cornerRadius);
       case 'star':
         return buildRoundedPolygonPath(starVertices(size), cornerRadius);
+      case 'line':
+        return _linePath(size, withHead: false);
+      case 'arrow':
+        return _linePath(size, withHead: true);
       default:
         return Path()..addRRect(RRect.fromRectAndRadius(
             Rect.fromLTWH(0, 0, size.width, size.height),
             Radius.circular(cornerRadius),
           ));
     }
+  }
+
+  Path _linePath(Size size, {required bool withHead}) {
+    final Path path = Path();
+    final Offset start = Offset(0, size.height);
+    final Offset end = Offset(size.width, 0);
+    final double span = (end - start).distance;
+    if (span == 0) return path;
+    final Offset direction = (end - start) / span;
+
+    path.moveTo(start.dx, start.dy);
+    path.lineTo(end.dx, end.dy);
+
+    if (!withHead) return path;
+
+    const double headLength = 16.0;
+    const double headHalfAngle = 0.45;
+    final Offset backwards = -direction;
+    for (final double sign in [-1.0, 1.0]) {
+      final Offset rotated = Offset(
+        backwards.dx * math.cos(headHalfAngle) -
+            backwards.dy * math.sin(headHalfAngle) * sign,
+        backwards.dx * math.sin(headHalfAngle) * sign +
+            backwards.dy * math.cos(headHalfAngle),
+      );
+      final Offset wing = end + rotated * headLength;
+      path.moveTo(end.dx, end.dy);
+      path.lineTo(wing.dx, wing.dy);
+    }
+    return path;
   }
 
   @override

@@ -713,9 +713,14 @@ class _EditorPageState extends State<EditorPage> {
                   icon: const Icon(Icons.rectangle_outlined, size: 20),
                   onSelected: (shapeType) {
                     if (_currentSlide != null) {
+                      final bool isOpenShape =
+                          shapeType == 'line' || shapeType == 'arrow';
                       final newEl = ShapeElement(
                         id: UniqueKey().toString(),
                         shapeType: shapeType,
+                        fillColorHex: isOpenShape ? '#FFFFFF' : '#2196F3',
+                        strokeColorHex: isOpenShape ? '#FFFFFF' : null,
+                        strokeWidth: isOpenShape ? 2.0 : 0.0,
                       );
                       setState(() {
                         _currentSlide!.elements.add(newEl);
@@ -730,6 +735,8 @@ class _EditorPageState extends State<EditorPage> {
                     PopupMenuItem(value: 'circle', child: Text('Circle')),
                     PopupMenuItem(value: 'triangle', child: Text('Triangle')),
                     PopupMenuItem(value: 'star', child: Text('Star')),
+                    PopupMenuItem(value: 'line', child: Text('Line')),
+                    PopupMenuItem(value: 'arrow', child: Text('Arrow')),
                   ],
                 ),
 
