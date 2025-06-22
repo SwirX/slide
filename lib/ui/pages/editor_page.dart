@@ -488,6 +488,38 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
+  void _duplicateSlide(int index) {
+    if (_presentation == null) return;
+    final Slide source = _presentation!.slides[index];
+    final Slide copy = Slide(
+      id: UniqueKey().toString(),
+      title: '${source.title} (copy)',
+      elements: source.elements
+          .map((element) => element.copyWithId(UniqueKey().toString()))
+          .toList(),
+    );
+    _mutate(() {
+      final int insertAt = index + 1;
+      if (insertAt >= _presentation!.slides.length) {
+        _presentation!.slides.add(copy);
+      } else {
+        _presentation!.slides.insert(insertAt, copy);
+      }
+      _currentSlide = copy;
+    }, coalesceKey: 'duplicate-slide');
+    _scheduleSlidePreviewCapture();
+  }
+
+  void _reorderSlide(int fromIndex, int toIndex) {
+    if (_presentation == null) return;
+    if (toIndex < 0 || toIndex >= _presentation!.slides.length) return;
+    _mutate(() {
+      final Slide moved = _presentation!.slides.removeAt(fromIndex);
+      _presentation!.slides.insert(toIndex, moved);
+    }, coalesceKey: 'reorder-slide');
+    _scheduleSlidePreviewCapture();
+  }
+
   Future<void> _deleteFile() async {
     final deleted = await _documentStorage.deleteFile(_filePath);
     if (mounted) {
@@ -593,9 +625,61 @@ class _EditorPageState extends State<EditorPage> {
                       ),
                     ),
                   ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _slideCardAction(
+                          tooltip: 'Move up',
+                          icon: Icons.arrow_upward,
+                          enabled: index > 0,
+                          onTap: () => _reorderSlide(index, index - 1),
+                        ),
+                        _slideCardAction(
+                          tooltip: 'Duplicate slide',
+                          icon: Icons.copy,
+                          enabled: true,
+                          onTap: () => _duplicateSlide(index),
+                        ),
+                        _slideCardAction(
+                          tooltip: 'Move down',
+                          icon: Icons.arrow_downward,
+                          enabled:
+                              _presentation != null && index < _presentation!.slides.length - 1,
+                          onTap: () => _reorderSlide(index, index + 1),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _slideCardAction({
+    required String tooltip,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 400),
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Icon(
+          icon,
+          size: 14,
+          color: enabled ? Colors.white70 : Colors.white24,
         ),
       ),
     );
