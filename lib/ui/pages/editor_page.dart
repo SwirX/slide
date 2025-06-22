@@ -10,6 +10,7 @@ import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/presentation.dart';
