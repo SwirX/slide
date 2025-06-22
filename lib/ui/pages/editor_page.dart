@@ -18,9 +18,12 @@ import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_widget.dart';
+import 'package:slide/ui/components/alignment_toolbar.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
+import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
 import 'package:slide/ui/controllers/editor_history.dart';
+import 'package:slide/ui/controllers/element_alignment.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key});
@@ -42,6 +45,7 @@ class _EditorPageState extends State<EditorPage> {
   bool _isSlidesOpen = true;
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
+  final TransformationController _zoomController = TransformationController();
   CanvasColorSampler? _activeColorSampler;
   String? _colorPickElementId;
   bool _colorPickIsStroke = false;
@@ -57,6 +61,7 @@ class _EditorPageState extends State<EditorPage> {
   void dispose() {
     _previewDebounceTimer?.cancel();
     _canvasFocusNode.dispose();
+    _zoomController.dispose();
     super.dispose();
   }
 
@@ -65,6 +70,22 @@ class _EditorPageState extends State<EditorPage> {
     if (_presentation != null) {
       _history.capture(_presentation!, coalesceKey: coalesceKey);
     }
+  }
+
+  void _alignSelectedElements(AlignMode mode) {
+    if (_currentSlide == null || _selectedElementIds.length < 2) return;
+    final List<Element> targets = _currentSlide!.elements
+        .where((element) => _selectedElementIds.contains(element.id))
+        .toList();
+    if (targets.length < 2) return;
+
+    final List<Element> aligned = computeAlignedElements(targets, mode);
+    _mutate(() {
+      for (final Element element in aligned) {
+        _currentSlide!.updateElement(element);
+      }
+    }, coalesceKey: 'align');
+    _scheduleSlidePreviewCapture();
   }
 
   void _undoLastChange() {
@@ -913,74 +934,108 @@ class _EditorPageState extends State<EditorPage> {
 
               // Main Editor Canvas Workspace
               Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _deselectAllElements,
-                  child: Container(
-                    color: Colors.grey[950],
-                    padding: const EdgeInsets.all(24.0),
-                    child: Center(
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.grey[850],
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: Colors.blueAccent.withValues(alpha: 0.5),
-                              width: 1.5,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Colors.black54,
-                                blurRadius: 12,
-                                offset: Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: RepaintBoundary(
-                              key: _canvasRepaintKey,
-                              child: Stack(
-                                children: [
-                                  if (_currentSlide != null)
-                                    ..._currentSlide!.elements.map(
-                                      (element) => ElementWidget(
-                                        key: ValueKey(element.id),
-                                        element: element,
-                                        isSelected: _selectedElementIds
-                                            .contains(element.id),
-                                        onSelect: () => _handleElementSelection(
-                                            element.id),
-                                        onUpdate: (updated) {
-                                          _mutate(
-                                            () => _currentSlide
-                                                ?.updateElement(updated),
-                                            coalesceKey: 'edit:${element.id}',
-                                          );
-                                          _scheduleSlidePreviewCapture();
-                                        },
-                                      ),
+                child: Stack(
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _deselectAllElements,
+                      child: Container(
+                        color: Colors.grey[950],
+                        padding: const EdgeInsets.all(24.0),
+                        child: InteractiveViewer(
+                          transformationController: _zoomController,
+                          minScale: ZoomHud.minScale,
+                          maxScale: ZoomHud.maxScale,
+                          panEnabled: true,
+                          child: Center(
+                            child: AspectRatio(
+                              aspectRatio: 16 / 9,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[850],
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color:
+                                        Colors.blueAccent.withValues(alpha: 0.5),
+                                    width: 1.5,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Colors.black54,
+                                      blurRadius: 12,
+                                      offset: Offset(0, 6),
                                     ),
-                                  // ignore: use_null_aware_elements
-                                  if (multiOverlay != null) multiOverlay,
-                                  if (_activeColorSampler != null)
-                                    Positioned.fill(
-                                      child: EyedropperOverlay(
-                                        sampler: _activeColorSampler!,
-                                        onPick: _applyPickedColor,
-                                        onCancel: _cancelColorPick,
-                                      ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: RepaintBoundary(
+                                    key: _canvasRepaintKey,
+                                    child: Stack(
+                                      children: [
+                                        if (_currentSlide != null)
+                                          ..._currentSlide!.elements.map(
+                                            (element) => ElementWidget(
+                                              key: ValueKey(element.id),
+                                              element: element,
+                                              isSelected: _selectedElementIds
+                                                  .contains(element.id),
+                                              onSelect: () =>
+                                                  _handleElementSelection(
+                                                      element.id),
+                                              onUpdate: (updated) {
+                                                _mutate(
+                                                  () => _currentSlide
+                                                      ?.updateElement(updated),
+                                                  coalesceKey:
+                                                      'edit:${element.id}',
+                                                );
+                                                _scheduleSlidePreviewCapture();
+                                              },
+                                            ),
+                                          ),
+                                        // ignore: use_null_aware_elements
+                                        if (multiOverlay != null) multiOverlay,
+                                        if (_activeColorSampler != null)
+                                          Positioned.fill(
+                                            child: EyedropperOverlay(
+                                              sampler: _activeColorSampler!,
+                                              onPick: _applyPickedColor,
+                                              onCancel: _cancelColorPick,
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+
+                    // Figma-style context toolbar for multi-selection alignment.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      child: IgnorePointer(
+                        ignoring: _selectedElementIds.length < 2,
+                        child: AlignmentToolbar(
+                          isVisible: _selectedElementIds.length >= 2,
+                          onAlign: _alignSelectedElements,
+                        ),
+                      ),
+                    ),
+
+                    // Bottom-right zoom HUD.
+                    Positioned(
+                      right: 16,
+                      bottom: 16,
+                      child: ZoomHud(transformationController: _zoomController),
+                    ),
+                  ],
                 ),
               ),
 
