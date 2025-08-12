@@ -1,0 +1,256 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart' show FlutterError;
+import 'package:flutter/services.dart' show ByteData, FontLoader, rootBundle;
+import 'package:slide/document/models/deck_asset.dart';
+import 'package:slide/document/models/deck_manifest.dart';
+import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/group.dart';
+import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/presentation.dart';
+import 'package:slide/document/models/slide.dart';
+import 'package:slide/document/models/text_element.dart';
+
+class DeckLoadResult {
+  final Presentation presentation;
+  final DeckSaveMode saveMode;
+  final DateTime savedAt;
+
+  const DeckLoadResult({
+    required this.presentation,
+    required this.saveMode,
+    required this.savedAt,
+  });
+}
+
+/// Reads and writes portable .sldeck archives.
+///
+/// A .sldeck file is a ZIP containing sldeck.json plus optional media/,
+/// fonts/, and thumbs/ entries. Full saves embed every local image plus the
+/// bundled typefaces referenced by text elements so the deck renders on any
+/// machine; light saves carry only element data.
+class DeckBundleCodec {
+  static const String manifestEntryName = 'sldeck.json';
+  static const String _mediaDir = 'media';
+  static const String _fontDir = 'fonts';
+  static const String _thumbDir = 'thumbs';
+  static const String thumbPrefix = 'slide-';
+
+  /// App-bundled typefaces eligible for embedding, keyed by family name.
+  static const Map<String, String> bundledFonts = {
+    'Inter': 'assets/fonts/Inter-Variable.ttf',
+  };
+
+  Future<void> writeBundle(
+    Presentation presentation,
+    String targetPath, {
+    required DeckSaveMode mode,
+  }) async {
+    final archive = Archive();
+    final assets =
+        mode == DeckSaveMode.full ? await _collectAssets(presentation, archive) : <DeckAsset>[];
+
+    final manifest = DeckManifest(
+      saveMode: mode,
+      savedAt: DateTime.now(),
+      presentationJson: presentation.toJson(),
+      assets: assets,
+    );
+    final manifestJson = const JsonEncoder.withIndent('  ').convert(manifest.toJson());
+    archive.addFile(ArchiveFile.bytes(
+      manifestEntryName,
+      utf8.encode(manifestJson),
+    ));
+
+    await File(targetPath).writeAsBytes(ZipEncoder().encode(archive), flush: true);
+  }
+
+  Future<DeckLoadResult> readBundle(String filePath) async {
+    final bytes = await File(filePath).readAsBytes();
+    final archive = ZipDecoder().decodeBytes(bytes);
+
+    final ArchiveFile? manifestFile = archive.findFile(manifestEntryName);
+    if (manifestFile == null) {
+      throw const FormatException('sldeck.json is missing from archive');
+    }
+    final manifest = DeckManifest.fromJson(
+      jsonDecode(utf8.decode(manifestFile.content)) as Map<String, dynamic>,
+    );
+
+    final presentation = Presentation.fromJson(manifest.presentationJson);
+    _restoreThumbnails(presentation, archive);
+
+    if (manifest.assets.isNotEmpty) {
+      await _remapMissingMedia(presentation, manifest.assets, archive);
+      await _registerEmbeddedFonts(manifest.assets, archive);
+    }
+
+    return DeckLoadResult(
+      presentation: presentation,
+      saveMode: manifest.saveMode,
+      savedAt: manifest.savedAt,
+    );
+  }
+
+  Future<List<DeckAsset>> _collectAssets(
+    Presentation presentation,
+    Archive archive,
+  ) async {
+    final assets = <DeckAsset>[];
+    var imageCounter = 0;
+
+    for (final slide in presentation.slides) {
+      if (slide.thumbnailBytes != null) {
+        final thumbName = '$thumbPrefix${slide.id}.png';
+        archive.addFile(ArchiveFile.bytes(_thumbPath(thumbName), slide.thumbnailBytes!));
+        assets.add(DeckAsset(
+          id: 'thumb-${slide.id}',
+          kind: DeckAssetKind.thumbnail,
+          fileName: thumbName,
+          originPath: slide.id,
+        ));
+      }
+    }
+
+    for (final slide in presentation.slides) {
+      for (final element in slide.elements) {
+        if (element is! ImageElement || element.imageSource != ImageSource.file) {
+          continue;
+        }
+        final origin = element.imageUrl;
+        final alreadyCollected = assets.any((asset) => asset.originPath == origin);
+        if (!File(origin).existsSync() || alreadyCollected) continue;
+
+        imageCounter += 1;
+        final dotIndex = origin.lastIndexOf('.');
+        final extension =
+            dotIndex == -1 ? 'png' : origin.substring(dotIndex + 1).toLowerCase();
+        final fileName = 'img-$imageCounter.$extension';
+        archive.addFile(ArchiveFile.bytes(
+          '$_mediaDir/$fileName',
+          await File(origin).readAsBytes(),
+        ));
+        assets.add(DeckAsset(
+          id: 'img-$imageCounter',
+          kind: DeckAssetKind.image,
+          fileName: fileName,
+          originPath: origin,
+        ));
+      }
+
+      await _collectFonts(slide, archive, assets);
+    }
+    return assets;
+  }
+
+  Future<void> _collectFonts(
+    Slide slide,
+    Archive archive,
+    List<DeckAsset> assets,
+  ) async {
+    final families = <String>{};
+    for (final element in slide.elements) {
+      if (element is TextElement && bundledFonts.containsKey(element.fontFamily)) {
+        families.add(element.fontFamily);
+      }
+    }
+    for (final family in families) {
+      try {
+        final ByteData fontData = await rootBundle.load(bundledFonts[family]!);
+        final name = bundledFonts[family]!.split('/').last;
+        archive.addFile(ArchiveFile.bytes(
+          '$_fontDir/$name',
+          fontData.buffer.asUint8List(),
+        ));
+        assets.add(DeckAsset(
+          id: 'font-${family.toLowerCase()}',
+          kind: DeckAssetKind.font,
+          fileName: name,
+          originPath: family,
+        ));
+      } on FlutterError {
+        // Bundled typeface unavailable on this build; skip embedding it.
+        continue;
+      }
+    }
+  }
+
+  void _restoreThumbnails(Presentation presentation, Archive archive) {
+    for (final slide in presentation.slides) {
+      final thumb = archive.findFile(_thumbPath('$thumbPrefix${slide.id}.png'));
+      if (thumb != null) {
+        slide.thumbnailBytes = thumb.content;
+      }
+    }
+  }
+
+  Future<void> _remapMissingMedia(
+    Presentation presentation,
+    List<DeckAsset> assets,
+    Archive archive,
+  ) async {
+    final missingByOrigin = <String, DeckAsset>{
+      for (final asset in assets)
+        if (asset.kind == DeckAssetKind.image && !File(asset.originPath).existsSync())
+          asset.originPath: asset,
+    };
+    if (missingByOrigin.isEmpty) return;
+
+    final extractDir = await _extractionDirectory();
+    for (final entry in missingByOrigin.entries) {
+      final archived = archive.findFile('$_mediaDir/${entry.value.fileName}');
+      if (archived == null) continue;
+      final target = File('${extractDir.path}${Platform.pathSeparator}${entry.value.fileName}');
+      await target.writeAsBytes(archived.content, flush: true);
+      _replaceImageUrl(presentation, entry.key, target.path);
+    }
+  }
+
+  Future<void> _registerEmbeddedFonts(List<DeckAsset> assets, Archive archive) async {
+    for (final asset in assets) {
+      if (asset.kind != DeckAssetKind.font) continue;
+      final archived = archive.findFile('$_fontDir/${asset.fileName}');
+      if (archived == null) continue;
+
+      final bytes = archived.content;
+      final loader = FontLoader(asset.originPath)
+        ..addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
+      try {
+        await loader.load();
+      } catch (_) {
+        continue;
+      }
+    }
+  }
+
+  void _replaceImageUrl(Presentation presentation, String from, String to) {
+    void walkElements(List<Element> elements) {
+      for (var i = 0; i < elements.length; i++) {
+        final element = elements[i];
+        if (element is GroupElement) {
+          walkElements(element.elements);
+        } else if (element is ImageElement && element.imageUrl == from) {
+          elements[i] = element.copyWith(imageUrl: to);
+        }
+      }
+    }
+
+    for (final slide in presentation.slides) {
+      walkElements(slide.elements);
+    }
+  }
+
+  Future<Directory> _extractionDirectory() async {
+    final base = Directory(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}slide_decks',
+    );
+    if (!base.existsSync()) base.createSync(recursive: true);
+    return Directory(
+      '${base.path}${Platform.pathSeparator}deck-${DateTime.now().millisecondsSinceEpoch}',
+    ).create(recursive: true);
+  }
+
+  String _thumbPath(String fileName) => '$_thumbDir/$fileName';
+}

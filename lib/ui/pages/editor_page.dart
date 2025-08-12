@@ -7,8 +7,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:slide/core/services/canvas_color_sampler.dart';
+import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/utils/hex_color.dart';
+import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/group.dart';
@@ -35,7 +37,8 @@ class EditorPage extends StatefulWidget {
 
 class _EditorPageState extends State<EditorPage> {
   final DocumentStorage _documentStorage = DocumentStorage();
-  final String _filePath = '/home/swirx/tmp/presentation.json';
+  final DeckBundleCodec _deckCodec = DeckBundleCodec();
+  final String _filePath = '/home/swirx/tmp/presentation.sldeck';
   final GlobalKey _canvasRepaintKey = GlobalKey();
   Timer? _previewDebounceTimer;
   Presentation? _presentation;
@@ -246,8 +249,12 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   void _loadPresentation() {
-    File file = File(_filePath);
+    final File file = File(_filePath);
     if (file.existsSync()) {
+      if (_filePath.endsWith('.sldeck')) {
+        _openDeckFile(_filePath);
+        return;
+      }
       _documentStorage.load(file).then((loadedPresentation) {
         setState(() {
           _presentation = loadedPresentation;
@@ -361,12 +368,85 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
-  void _savePresentation() {
-    if (_presentation != null) {
-      _documentStorage.save(_presentation!, _filePath);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Presentation saved!')),
-      );
+  void _savePresentation() async {
+    if (_presentation == null) return;
+    final DeckSaveMode? mode = await _askDeckSaveMode();
+    if (mode == null || !mounted) return;
+
+    final String targetPath = _withSldeckExtension(_filePath);
+    try {
+      await _deckCodec.writeBundle(_presentation!, targetPath, mode: mode);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          mode == DeckSaveMode.full
+              ? 'Full deck saved with media and fonts!'
+              : 'Light document saved (elements only)!',
+        ),
+      ));
+    } on FileSystemException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Saving failed: ${error.message}'),
+      ));
+    }
+  }
+
+  Future<DeckSaveMode?> _askDeckSaveMode() {
+    return showDialog<DeckSaveMode>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.grey[850],
+        title: const Text('Save deck'),
+        content: const Text(
+          'A full deck embeds images, fonts and slide previews so it opens '
+          'anywhere. A light document stores only elements and properties.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(DeckSaveMode.light),
+            child: const Text('Light document'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(DeckSaveMode.full),
+            child: const Text('Full deck'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _withSldeckExtension(String path) {
+    final dotIndex = path.lastIndexOf('.');
+    final stem = dotIndex <= 0 ? path : path.substring(0, dotIndex);
+    return '$stem.sldeck';
+  }
+
+  Future<void> _openDeckFile(String path) async {
+    try {
+      final result = await _deckCodec.readBundle(path);
+      if (!mounted) return;
+      setState(() {
+        _presentation = result.presentation;
+        if (_presentation!.slides.isNotEmpty) {
+          _currentSlide = _presentation!.slides.first;
+        }
+        _selectedElementIds.clear();
+      });
+      _history.baseline(_presentation!);
+      _scheduleSlidePreviewCapture();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          result.saveMode == DeckSaveMode.full
+              ? 'Deck loaded (${result.savedAt.toLocal()}), media restored.'
+              : 'Light document loaded (${result.savedAt.toLocal()}).',
+        ),
+      ));
+    } on FormatException catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('This file is not a valid .sldeck deck.'),
+      ));
     }
   }
 
@@ -914,9 +994,11 @@ class _EditorPageState extends State<EditorPage> {
                   tooltip: 'Open',
                   icon: const Icon(Icons.folder_open_outlined, size: 20),
                   onPressed: () async {
-                    final loaded = await _documentStorage.load(File(_filePath));
-                    if (!context.mounted) return;
-                    if (loaded != null) {
+                    if (_filePath.endsWith('.sldeck')) {
+                      await _openDeckFile(_filePath);
+                    } else {
+                      final loaded = await _documentStorage.load(File(_filePath));
+                      if (!context.mounted || loaded == null) return;
                       setState(() {
                         _presentation = loaded;
                         if (_presentation!.slides.isNotEmpty) {
