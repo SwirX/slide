@@ -120,24 +120,42 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
-  // Bubbling handler: text fields consume Backspace/Delete while editing, so
-  // any of those keys reaching this node means no text input is active.
+  // Bubbling handler: runs for keys no descendant consumed. When a text
+  // field anywhere (canvas or inspector) owns the primary focus, deletion
+  // shortcuts must stay inert so Backspace edits text instead of destroying
+  // the element being edited.
   KeyEventResult _handleCanvasKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    if (_isTextInputActive()) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       _cancelColorPick();
       _deselectAllElements();
       return KeyEventResult.handled;
     }
-    final bool isDeleteKey = event.logicalKey == LogicalKeyboardKey.delete ||
-        event.logicalKey == LogicalKeyboardKey.backspace;
-    if (isDeleteKey) {
+    // Deletion is reserved for the Delete key: Backspace belongs to text
+    // editing and must never remove elements.
+    if (event.logicalKey == LogicalKeyboardKey.delete) {
       _deleteSelectedElements();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  bool _isTextInputActive() {
+    final BuildContext? focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    bool foundEditable = false;
+    focusContext.visitAncestorElements((element) {
+      if (element.widget is EditableText) foundEditable = true;
+      return !foundEditable;
+    });
+    // The EditableText itself can own the focus context directly.
+    if (!foundEditable && focusContext.widget is EditableText) {
+      foundEditable = true;
+    }
+    return foundEditable;
   }
 
   Future<void> _startCanvasColorPick(String elementId, bool isStroke) async {
