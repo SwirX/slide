@@ -27,6 +27,7 @@ import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
 import 'package:slide/ui/controllers/editor_history.dart';
 import 'package:slide/ui/controllers/element_alignment.dart';
+import 'package:slide/ui/pages/presentation_page.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key});
@@ -140,7 +141,34 @@ class _EditorPageState extends State<EditorPage> {
       _deleteSelectedElements();
       return KeyEventResult.handled;
     }
+    if (event.logicalKey == LogicalKeyboardKey.space &&
+        !_isTextInputActive()) {
+      _goToNextSlide();
+      return KeyEventResult.handled;
+    }
     return KeyEventResult.ignored;
+  }
+
+  void _goToNextSlide() {
+    if (_presentation == null || _currentSlide == null) return;
+    final int index = _presentation!.slides.indexOf(_currentSlide!);
+    if (index != -1 && index < _presentation!.slides.length - 1) {
+      setState(() {
+        _currentSlide = _presentation!.slides[index + 1];
+        _selectedElementIds.clear();
+      });
+    }
+  }
+
+  Future<void> _startPresentation() async {
+    if (_presentation == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => PresentationPage(presentation: _presentation!),
+      ),
+    );
+    if (mounted) _scheduleSlidePreviewCapture();
   }
 
   bool _isTextInputActive() {
@@ -1003,6 +1031,11 @@ class _EditorPageState extends State<EditorPage> {
 
                 const Spacer(),
 
+                IconButton(
+                  tooltip: 'Present (full screen)',
+                  icon: const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.greenAccent),
+                  onPressed: _startPresentation,
+                ),
                 IconButton(
                   tooltip: 'Save (Ctrl+S)',
                   icon: const Icon(Icons.save_outlined, size: 20),

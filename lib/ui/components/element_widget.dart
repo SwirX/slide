@@ -10,6 +10,7 @@ import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
+import 'package:slide/ui/utils/text_style_resolver.dart';
 
 class ElementWidget extends StatefulWidget {
   final Element element;
@@ -602,30 +603,10 @@ class _EditableTextContentState extends State<_EditableTextContent> {
   @override
   Widget build(BuildContext context) {
     final TextElement element = widget.element;
-    final double fontSize = element.fontSize.toDouble();
-    final TextStyle textStyle = TextStyle(
-      fontSize: fontSize,
-      height: 1.2,
-      color: Colors.white,
-      fontFamily: element.fontFamily,
-      fontWeight: FontWeight.values.firstWhere(
-        (weight) => weight.value == element.fontWeightValue,
-        orElse: () => FontWeight.w400,
-      ),
-      fontStyle: element.isItalic ? FontStyle.italic : FontStyle.normal,
-      decoration: _textDecoration(),
-      decorationColor: Colors.white,
-      decorationThickness: 1.4,
-    );
-    final StrutStyle strutStyle = StrutStyle(
-      fontSize: fontSize,
-      height: 1.2,
-      forceStrutHeight: true,
-      fontFamily: element.fontFamily,
-      fontWeight: textStyle.fontWeight,
-      fontStyle: textStyle.fontStyle,
-    );
-    final TextAlign textAlign = _resolveHorizontalAlignment();
+    final TextLayoutResolution resolved = resolveTextLayout(element);
+    final TextStyle textStyle = resolved.style;
+    final StrutStyle strutStyle = resolved.strutStyle;
+    final TextAlign textAlign = resolved.textAlign;
 
     if (_isEditing) {
       return CallbackShortcuts(
@@ -674,7 +655,7 @@ class _EditableTextContentState extends State<_EditableTextContent> {
       },
       child: SizedBox.expand(
         child: Align(
-          alignment: _resolveBoxAlignment(),
+          alignment: resolved.boxAlignment,
           child: element.text.isEmpty
               ? CustomPaint(
                   painter: DashedRectPainter(color: Colors.white30),
@@ -697,39 +678,6 @@ class _EditableTextContentState extends State<_EditableTextContent> {
                 ),
         ),
       ),
-    );
-  }
-
-  TextDecoration _textDecoration() {
-    final List<TextDecoration> decorations = [
-      if (widget.element.isUnderline) TextDecoration.underline,
-      if (widget.element.isStrikethrough) TextDecoration.lineThrough,
-    ];
-    return TextDecoration.combine(decorations);
-  }
-
-  TextAlign _resolveHorizontalAlignment() {
-    switch (widget.element.horizontalAlignment) {
-      case 'center':
-        return TextAlign.center;
-      case 'right':
-        return TextAlign.right;
-      default:
-        return TextAlign.left;
-    }
-  }
-
-  Alignment _resolveBoxAlignment() {
-    final double horizontal = switch (widget.element.horizontalAlignment) {
-      'center' => 0.0,
-      'right' => 1.0,
-      _ => -1.0,
-    };
-    final double vertical = switch (widget.element.verticalAlignment) {
-      'center' => 0.0,
-      'bottom' => 1.0,
-      _ => -1.0,
-    };
-    return Alignment(horizontal, vertical);
-  }
+     );
+   }
 }
