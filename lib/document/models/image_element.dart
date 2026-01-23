@@ -1,7 +1,7 @@
 import 'package:slide/core/constants/enums.dart';
 import 'package:slide/document/models/element.dart';
 
-enum ImageSource { network, file }
+enum ImageSource { placeholder, network, file }
 
 class ImageElement extends Element {
   final String imageUrl;
@@ -10,7 +10,7 @@ class ImageElement extends Element {
   ImageElement({
     required super.id,
     required this.imageUrl,
-    this.imageSource = ImageSource.network,
+    this.imageSource = ImageSource.placeholder,
     super.boundingBox = const [50, 50, 200, 50],
     super.rotation = 0,
     super.cornerRadius = 0,
@@ -65,10 +65,12 @@ class ImageElement extends Element {
   factory ImageElement.fromJson(Map<String, dynamic> json) {
     return ImageElement(
       id: json['id'],
-      imageUrl: json['imageUrl'],
-      imageSource: json['imageSource'] == 'file'
-          ? ImageSource.file
-          : ImageSource.network,
+      imageUrl: json['imageUrl'] ?? '',
+      imageSource: switch (json['imageSource']) {
+        'file' => ImageSource.file,
+        'network' => ImageSource.network,
+        _ => ImageSource.placeholder,
+      },
       boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
