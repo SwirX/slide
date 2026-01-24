@@ -1,6 +1,7 @@
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 
@@ -58,6 +59,19 @@ extension ElementCopyExtension on Element {
       return ShapeElement(
         id: nextId,
         shapeType: self.shapeType,
+        boundingBox: nextBox,
+        rotation: self.rotation,
+        cornerRadius: self.cornerRadius,
+        opacity: self.opacity,
+        fillColorHex: self.fillColorHex,
+        strokeColorHex: self.strokeColorHex,
+        strokeWidth: self.strokeWidth,
+      );
+    }
+    if (self is PenElement) {
+      return PenElement(
+        id: nextId,
+        points: List<double>.from(self.points),
         boundingBox: nextBox,
         rotation: self.rotation,
         cornerRadius: self.cornerRadius,

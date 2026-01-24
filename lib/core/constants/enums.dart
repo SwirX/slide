@@ -4,5 +4,6 @@ enum ElementType {
   video,
   audio,
   shape,
+  pen,
   group,
 }
