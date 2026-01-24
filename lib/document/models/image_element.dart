@@ -9,7 +9,7 @@ class ImageElement extends Element {
 
   ImageElement({
     required super.id,
-    required this.imageUrl,
+    this.imageUrl = '',
     this.imageSource = ImageSource.placeholder,
     super.boundingBox = const [50, 50, 200, 50],
     super.rotation = 0,
