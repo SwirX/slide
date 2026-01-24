@@ -270,6 +270,80 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
+  void _addPlaceholderImage() {
+    if (_currentSlide == null) return;
+    final newEl = ImageElement(id: UniqueKey().toString());
+    _mutate(() {
+      _currentSlide!.elements.add(newEl);
+      _selectedElementIds.clear();
+      _selectedElementIds.add(newEl.id);
+    }, coalesceKey: 'add-element');
+    _scheduleSlidePreviewCapture();
+  }
+
+  Future<void> _addImageFromDisk() async {
+    const XTypeGroup imageGroup = XTypeGroup(
+      label: 'Images',
+      extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+    );
+    final XFile? file =
+        await openFile(acceptedTypeGroups: [imageGroup]).catchError((_) => null);
+    if (file == null || _currentSlide == null) return;
+    final newEl = ImageElement(
+      id: UniqueKey().toString(),
+      imageUrl: file.path,
+      imageSource: ImageSource.file,
+    );
+    _mutate(() {
+      _currentSlide!.elements.add(newEl);
+      _selectedElementIds.clear();
+      _selectedElementIds.add(newEl.id);
+    }, coalesceKey: 'add-element');
+    _scheduleSlidePreviewCapture();
+  }
+
+  Future<void> _addImageFromUrl() async {
+    final String? url = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final controller = TextEditingController(text: 'https://');
+        return AlertDialog(
+          title: const Text('Insert image from URL'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration:
+                const InputDecoration(hintText: 'https://example.com/photo.jpg'),
+            onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+              child: const Text('Insert'),
+            ),
+          ],
+        );
+      },
+    );
+    if (url == null || url.trim().isEmpty || !Uri.tryParse(url.trim())!.hasScheme) return;
+    if (_currentSlide == null) return;
+    final newEl = ImageElement(
+      id: UniqueKey().toString(),
+      imageUrl: url.trim(),
+      imageSource: ImageSource.network,
+    );
+    _mutate(() {
+      _currentSlide!.elements.add(newEl);
+      _selectedElementIds.clear();
+      _selectedElementIds.add(newEl.id);
+    }, coalesceKey: 'add-element');
+    _scheduleSlidePreviewCapture();
+  }
+
   void _scheduleSlidePreviewCapture() {
     _previewDebounceTimer?.cancel();
     _previewDebounceTimer = Timer(const Duration(seconds: 2), () async {
@@ -968,23 +1042,48 @@ class _EditorPageState extends State<EditorPage> {
                     }
                   },
                 ),
-                IconButton(
-                  tooltip: 'Image Tool',
+                PopupMenuButton<String>(
+                  tooltip: 'Image Tools',
                   icon: const Icon(Icons.image_outlined, size: 20),
-                  onPressed: () {
-                    if (_currentSlide != null) {
-                      final newEl = ImageElement(
-                        id: UniqueKey().toString(),
-                        imageUrl: 'https://picsum.photos/300/150',
-                      );
-                      _mutate(() {
-                        _currentSlide!.elements.add(newEl);
-                        _selectedElementIds.clear();
-                        _selectedElementIds.add(newEl.id);
-                      }, coalesceKey: 'add-element');
-                      _scheduleSlidePreviewCapture();
+                  onSelected: (choice) {
+                    switch (choice) {
+                      case 'placeholder':
+                        _addPlaceholderImage();
+                      case 'disk':
+                        _addImageFromDisk();
+                      case 'url':
+                        _addImageFromUrl();
                     }
                   },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'disk',
+                      child: ListTile(
+                        leading: Icon(Icons.folder_open, size: 18),
+                        title: Text('Upload from disk'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'url',
+                      child: ListTile(
+                        leading: Icon(Icons.link, size: 18),
+                        title: Text('Insert from URL'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'placeholder',
+                      child: ListTile(
+                        leading: Icon(Icons.image_outlined, size: 18),
+                        title: Text('Empty frame'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ],
                 ),
                 PopupMenuButton<String>(
                   tooltip: 'Shape Tools',
