@@ -431,26 +431,43 @@ class PropertyInspector extends StatelessWidget {
                 onUpdate: onUpdate,
               ),
             ] else if (element is ImageElement) ...[
-              const Text('Image URL', style: TextStyle(fontSize: 12, color: Colors.grey)),
-              TextFormField(
-                key: ValueKey('img_${element.id}_${element.imageUrl}'),
-                initialValue: element.imageUrl,
-                decoration: const InputDecoration(isDense: true),
-                onFieldSubmitted: (val) {
-                  onUpdate(element.copyWith(imageUrl: val));
+              const Text('Source', style: TextStyle(fontSize: 12, color: Colors.grey)),
+              const SizedBox(height: 6),
+              SegmentedButton<ImageSource>(
+                segments: const [
+                  ButtonSegment(value: ImageSource.placeholder, icon: Icon(Icons.crop_square, size: 16), tooltip: 'Empty frame'),
+                  ButtonSegment(value: ImageSource.file, icon: Icon(Icons.folder_open, size: 16), tooltip: 'Local file'),
+                  ButtonSegment(value: ImageSource.network, icon: Icon(Icons.link, size: 16), tooltip: 'URL'),
+                ],
+                selected: {element.imageSource},
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  side: BorderSide(color: Colors.white24),
+                ),
+                onSelectionChanged: (selection) {
+                  final source = selection.first;
+                  if (source == ImageSource.file) {
+                    onPickLocalImage?.call();
+                  } else {
+                    onUpdate(element.copyWith(
+                      imageSource: source,
+                      imageUrl: source == ImageSource.placeholder ? '' : element.imageUrl,
+                    ));
+                  }
                 },
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Source: ${element.imageSource == ImageSource.file ? 'Local file' : 'Network URL'}',
-                style: const TextStyle(fontSize: 11, color: Colors.grey),
-              ),
-              const SizedBox(height: 6),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.folder_open, size: 16),
-                label: const Text('Choose from disk', style: TextStyle(fontSize: 12)),
-                onPressed: onPickLocalImage,
-              ),
+              if (element.imageSource == ImageSource.network) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: ValueKey('img_${element.id}_${element.imageUrl}'),
+                  initialValue: element.imageUrl,
+                  decoration: const InputDecoration(isDense: true, labelText: 'Image URL'),
+                  onFieldSubmitted: (val) {
+                    onUpdate(element.copyWith(imageUrl: val));
+                  },
+                ),
+              ],
             ] else if (element is ShapeElement) ...[
               const Text('Shape Type', style: TextStyle(fontSize: 12, color: Colors.grey)),
               DropdownButton<String>(
