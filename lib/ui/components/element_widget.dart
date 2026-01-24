@@ -9,6 +9,7 @@ import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
+import 'package:slide/ui/components/element_content_view.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/utils/text_style_resolver.dart';
 
@@ -488,18 +489,22 @@ class _ElementWidgetState extends State<ElementWidget> {
         },
       );
     } else if (element is ImageElement) {
-      final Widget image = element.imageSource == ImageSource.file
-          ? Image.file(
-              File(element.imageUrl),
-              fit: BoxFit.fill,
-              errorBuilder: _brokenImagePlaceholder,
-            )
-          : Image.network(
-              element.imageUrl,
-              fit: BoxFit.fill,
-              errorBuilder: _brokenImagePlaceholder,
-            );
-      return image;
+      switch (element.imageSource) {
+        case ImageSource.file:
+          return Image.file(
+            File(element.imageUrl),
+            fit: BoxFit.fill,
+            errorBuilder: _brokenImagePlaceholder,
+          );
+        case ImageSource.network:
+          return Image.network(
+            element.imageUrl,
+            fit: BoxFit.fill,
+            errorBuilder: _brokenImagePlaceholder,
+          );
+        case ImageSource.placeholder:
+          return const ImagePlaceholderView();
+      }
     } else if (element is ShapeElement) {
       return CustomPaint(
         size: Size.infinite,

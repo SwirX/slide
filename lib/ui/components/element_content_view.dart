@@ -41,10 +41,14 @@ class ElementContentView extends StatelessWidget {
       );
     }
     if (element is ImageElement) {
-      final Widget image = element.imageSource == ImageSource.file
-          ? Image.file(File(element.imageUrl), fit: BoxFit.fill)
-          : Image.network(element.imageUrl, fit: BoxFit.fill);
-      return image;
+      switch (element.imageSource) {
+        case ImageSource.file:
+          return Image.file(File(element.imageUrl), fit: BoxFit.fill);
+        case ImageSource.network:
+          return Image.network(element.imageUrl, fit: BoxFit.fill);
+        case ImageSource.placeholder:
+          return _ImagePlaceholder();
+      }
     }
     if (element is ShapeElement) {
       return CustomPaint(
@@ -75,5 +79,28 @@ class ElementContentView extends StatelessWidget {
       );
     }
     return const SizedBox.shrink();
+  }
+}
+
+class _ImagePlaceholder extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return const ImagePlaceholderView();
+  }
+}
+
+/// Neutral stand-in shown until the user picks a real image source.
+class ImagePlaceholderView extends StatelessWidget {
+  const ImagePlaceholderView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF2A2A2E),
+      child: Center(
+        child: Icon(Icons.image_outlined,
+            size: 42, color: Colors.white.withValues(alpha: 0.35)),
+      ),
+    );
   }
 }
