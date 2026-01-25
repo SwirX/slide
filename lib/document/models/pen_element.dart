@@ -49,7 +49,6 @@ class PenElement extends Element {
     );
   }
 
-  @override
   PenElement copyWith({
     String? id,
     List<double>? points,
