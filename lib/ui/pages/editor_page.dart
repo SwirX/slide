@@ -138,6 +138,10 @@ class _EditorPageState extends State<EditorPage> {
     }
     if (_isTextInputActive()) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_activeTool.isCreationTool) {
+        setState(() => _activeTool = CanvasTool.select);
+        _resetCreationState();
+      }
       _cancelColorPick();
       _deselectAllElements();
       return KeyEventResult.handled;
