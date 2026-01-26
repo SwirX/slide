@@ -1,19 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:slide/app/app.dart';
 import 'package:slide/document/models/text_element.dart';
-
-const List<String> _availableFontFamilies = [
-  'Inter',
-  'Roboto',
-  'Arial',
-  'Helvetica',
-  'Georgia',
-  'Times New Roman',
-  'Courier New',
-  'Verdana',
-  'Trebuchet MS',
-  'Impact',
-];
+import 'package:slide/ui/components/font_family_picker.dart';
 
 class TextTypographySection extends StatelessWidget {
   final TextElement element;
@@ -32,21 +20,9 @@ class TextTypographySection extends StatelessWidget {
       children: [
         const Text('Font', style: AppTypography.sectionLabel),
         const SizedBox(height: 6),
-        DropdownButton<String>(
-          value:
-              _availableFontFamilies.contains(element.fontFamily)
-                  ? element.fontFamily
-                  : 'Inter',
-          isExpanded: true,
-          dropdownColor: Colors.grey[850],
-          style: AppTypography.controlValue,
-          underline: Container(height: 1, color: Colors.white24),
-          items: _availableFontFamilies.map((family) {
-            return DropdownMenuItem(value: family, child: Text(family));
-          }).toList(),
-          onChanged: (family) {
-            if (family != null) onUpdate(element.copyWith(fontFamily: family));
-          },
+        FontFamilyPicker(
+          value: element.fontFamily,
+          onChanged: (family) => onUpdate(element.copyWith(fontFamily: family)),
         ),
         const SizedBox(height: 10),
         Row(
