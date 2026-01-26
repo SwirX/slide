@@ -5,8 +5,10 @@ import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
+import 'package:slide/ui/painters/pen_painter.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/utils/text_style_resolver.dart';
 
@@ -61,6 +63,12 @@ class ElementContentView extends StatelessWidget {
           strokeWidth: element.strokeWidth,
           cornerRadius: element.cornerRadius,
         ),
+      );
+    }
+    if (element is PenElement) {
+      return CustomPaint(
+        size: Size.infinite,
+        painter: PenPainter.forElement(element),
       );
     }
     if (element is GroupElement) {

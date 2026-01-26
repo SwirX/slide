@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Element;
@@ -15,6 +16,7 @@ import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/presentation.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/slide.dart';
@@ -27,6 +29,7 @@ import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
 import 'package:slide/ui/controllers/editor_history.dart';
 import 'package:slide/ui/controllers/element_alignment.dart';
+import 'package:slide/ui/controllers/canvas_tool.dart';
 import 'package:slide/ui/pages/presentation_page.dart';
 
 class EditorPage extends StatefulWidget {
@@ -55,6 +58,10 @@ class _EditorPageState extends State<EditorPage> {
   String? _colorPickElementId;
   bool _colorPickIsStroke = false;
   final EditorHistory _history = EditorHistory();
+  CanvasTool _activeTool = CanvasTool.select;
+  Offset? _creationStart;
+  Offset? _creationCurrent;
+  final List<double> _penPoints = [];
 
   @override
   void initState() {
@@ -131,6 +138,10 @@ class _EditorPageState extends State<EditorPage> {
     }
     if (_isTextInputActive()) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_activeTool.isCreationTool) {
+        setState(() => _activeTool = CanvasTool.select);
+        _resetCreationState();
+      }
       _cancelColorPick();
       _deselectAllElements();
       return KeyEventResult.handled;
@@ -267,17 +278,6 @@ class _EditorPageState extends State<EditorPage> {
         ),
       );
     }, coalesceKey: 'image-file:$elementId');
-    _scheduleSlidePreviewCapture();
-  }
-
-  void _addPlaceholderImage() {
-    if (_currentSlide == null) return;
-    final newEl = ImageElement(id: UniqueKey().toString());
-    _mutate(() {
-      _currentSlide!.elements.add(newEl);
-      _selectedElementIds.clear();
-      _selectedElementIds.add(newEl.id);
-    }, coalesceKey: 'add-element');
     _scheduleSlidePreviewCapture();
   }
 
@@ -918,6 +918,164 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
+  Offset _globalToCanvas(Offset global) {
+    final RenderBox? box =
+        _canvasRepaintKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return Offset.zero;
+    return box.globalToLocal(global);
+  }
+
+  void _onCreationPanStart(DragStartDetails details) {
+    if (!_activeTool.isCreationTool || _currentSlide == null) return;
+    setState(() {
+      _creationStart = _globalToCanvas(details.globalPosition);
+      _creationCurrent = _creationStart;
+      _penPoints.clear();
+    });
+  }
+
+  void _onCreationPanUpdate(DragUpdateDetails details) {
+    if (_creationStart == null) return;
+    final local = _globalToCanvas(details.globalPosition);
+    setState(() => _creationCurrent = local);
+    if (_activeTool == CanvasTool.pen) {
+      // Raw canvas-local samples; normalization happens once at commit time.
+      _penPoints.addAll([local.dx, local.dy]);
+    }
+  }
+
+  void _onCreationPanEnd(DragEndDetails details) {
+    final start = _creationStart;
+    final current = _creationCurrent;
+    if (start == null || current == null || _currentSlide == null) {
+      _resetCreationState();
+      return;
+    }
+
+    Element? newElement;
+    switch (_activeTool) {
+      case CanvasTool.text:
+        newElement = TextElement(
+          id: UniqueKey().toString(),
+          text: '',
+          boundingBox: [
+            start.dx,
+            start.dy,
+            math.max((current.dx - start.dx).abs(), 60),
+            math.max((current.dy - start.dy).abs(), 34),
+          ],
+        );
+      case CanvasTool.image:
+        newElement = ImageElement(
+          id: UniqueKey().toString(),
+          boundingBox: [
+            math.min(start.dx, current.dx),
+            math.min(start.dy, current.dy),
+            math.max((current.dx - start.dx).abs(), 40),
+            math.max((current.dy - start.dy).abs(), 40),
+          ],
+        );
+      case CanvasTool.pen:
+        newElement = _buildPenElement();
+      case CanvasTool.rectangle:
+      case CanvasTool.circle:
+      case CanvasTool.triangle:
+      case CanvasTool.star:
+        newElement = ShapeElement(
+          id: UniqueKey().toString(),
+          shapeType: _activeTool.name,
+          boundingBox: [
+            math.min(start.dx, current.dx),
+            math.min(start.dy, current.dy),
+            math.max((current.dx - start.dx).abs(), 20),
+            math.max((current.dy - start.dy).abs(), 20),
+          ],
+        );
+      case CanvasTool.line:
+      case CanvasTool.arrow:
+        newElement = ShapeElement(
+          id: UniqueKey().toString(),
+          shapeType: _activeTool.name,
+          fillColorHex: '#FFFFFF',
+          strokeColorHex: '#FFFFFF',
+          strokeWidth: 2.0,
+          boundingBox: [start.dx, start.dy, current.dx - start.dx, current.dy - start.dy],
+        );
+      case CanvasTool.select:
+        break;
+    }
+
+    if (newElement == null) {
+      _resetCreationState();
+      return;
+    }
+
+    _mutate(() {
+      _currentSlide!.elements.add(newElement!);
+      _selectedElementIds.clear();
+      _selectedElementIds.add(newElement.id);
+    }, coalesceKey: 'add-element');
+    _scheduleSlidePreviewCapture();
+    setState(() {
+      _activeTool = CanvasTool.select;
+      _resetCreationState();
+    });
+  }
+
+  PenElement? _buildPenElement() {
+    if (_penPoints.length < 6) return null;
+    double minX = double.infinity, minY = double.infinity;
+    double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
+    for (var i = 0; i + 1 < _penPoints.length; i += 2) {
+      minX = math.min(minX, _penPoints[i]);
+      maxX = math.max(maxX, _penPoints[i]);
+      minY = math.min(minY, _penPoints[i + 1]);
+      maxY = math.max(maxY, _penPoints[i + 1]);
+    }
+    final width = math.max(maxX - minX, 1.0);
+    final height = math.max(maxY - minY, 1.0);
+    final normalized = List<double>.generate(_penPoints.length, (i) {
+      return i.isEven
+          ? (_penPoints[i] - minX) / width
+          : (_penPoints[i] - minY) / height;
+    });
+    return PenElement(
+      id: UniqueKey().toString(),
+      points: normalized,
+      strokeWidth: 3.0,
+      fillColorHex: '#FFFFFF',
+      boundingBox: [minX, minY, width, height],
+    );
+  }
+
+  void _resetCreationState() {
+    _creationStart = null;
+    _creationCurrent = null;
+    _penPoints.clear();
+  }
+
+  Widget _buildCreationPreview() {
+    final start = _creationStart;
+    final current = _creationCurrent;
+    if (start == null || current == null) {
+      return const SizedBox.expand();
+    }
+    if (_activeTool == CanvasTool.pen && _penPoints.length >= 4) {
+      return SizedBox.expand(
+        child: CustomPaint(painter: _PenPreviewPainter(points: _penPoints)),
+      );
+    }
+    if (_activeTool == CanvasTool.pen) return const SizedBox.expand();
+    final rect = Rect.fromPoints(start, current);
+    return Positioned(
+      left: rect.left,
+      top: rect.top,
+      width: rect.width.abs(),
+      height: rect.height.abs(),
+      child: CustomPaint(painter: DashedRectPainter(color: Colors.blueAccent)),
+    );
+  }
+
   Widget? _buildMultiSelectionOverlay() {
     if (_currentSlide == null || _selectedElementIds.length < 2) return null;
     double minX = double.infinity;
@@ -1021,34 +1179,35 @@ class _EditorPageState extends State<EditorPage> {
                 
                 IconButton(
                   tooltip: 'Select Tool',
-                  icon: const Icon(Icons.near_me, size: 20),
-                  onPressed: () {},
+                  icon: Icon(Icons.near_me,
+                      size: 20,
+                      color:
+                          _activeTool == CanvasTool.select ? Colors.blueAccent : null),
+                  onPressed: () => setState(() => _activeTool = CanvasTool.select),
                 ),
                 IconButton(
-                  tooltip: 'Text Tool',
-                  icon: const Icon(Icons.title, size: 20),
-                  onPressed: () {
-                    if (_currentSlide != null) {
-                      final newEl = TextElement(
-                        id: UniqueKey().toString(),
-                        text: 'New Text',
-                      );
-                      _mutate(() {
-                        _currentSlide!.elements.add(newEl);
-                        _selectedElementIds.clear();
-                        _selectedElementIds.add(newEl.id);
-                      }, coalesceKey: 'add-element');
-                      _scheduleSlidePreviewCapture();
-                    }
-                  },
+                  tooltip: 'Text Tool — drag on canvas to place',
+                  icon: Icon(Icons.title,
+                      size: 20,
+                      color: _activeTool == CanvasTool.text ? Colors.blueAccent : null),
+                  onPressed: () => setState(() => _activeTool = CanvasTool.text),
+                ),
+                IconButton(
+                  tooltip: 'Pen Tool — draw freehand',
+                  icon: Icon(Icons.edit,
+                      size: 20,
+                      color: _activeTool == CanvasTool.pen ? Colors.blueAccent : null),
+                  onPressed: () => setState(() => _activeTool = CanvasTool.pen),
                 ),
                 PopupMenuButton<String>(
                   tooltip: 'Image Tools',
-                  icon: const Icon(Icons.image_outlined, size: 20),
+                  icon: Icon(Icons.image_outlined,
+                      size: 20,
+                      color: _activeTool == CanvasTool.image ? Colors.blueAccent : null),
                   onSelected: (choice) {
                     switch (choice) {
                       case 'placeholder':
-                        _addPlaceholderImage();
+                        setState(() => _activeTool = CanvasTool.image);
                       case 'disk':
                         _addImageFromDisk();
                       case 'url':
@@ -1086,26 +1245,18 @@ class _EditorPageState extends State<EditorPage> {
                   ],
                 ),
                 PopupMenuButton<String>(
-                  tooltip: 'Shape Tools',
-                  icon: const Icon(Icons.rectangle_outlined, size: 20),
+                  tooltip: 'Shape Tools — pick one, then drag on canvas',
+                  icon: Icon(Icons.rectangle_outlined,
+                      size: 20,
+                      color: _activeTool != CanvasTool.select &&
+                              _activeTool != CanvasTool.text &&
+                              _activeTool != CanvasTool.image &&
+                              _activeTool != CanvasTool.pen
+                          ? Colors.blueAccent
+                          : null),
                   onSelected: (shapeType) {
-                    if (_currentSlide != null) {
-                      final bool isOpenShape =
-                          shapeType == 'line' || shapeType == 'arrow';
-                      final newEl = ShapeElement(
-                        id: UniqueKey().toString(),
-                        shapeType: shapeType,
-                        fillColorHex: isOpenShape ? '#FFFFFF' : '#2196F3',
-                        strokeColorHex: isOpenShape ? '#FFFFFF' : null,
-                        strokeWidth: isOpenShape ? 2.0 : 0.0,
-                      );
-                      _mutate(() {
-                        _currentSlide!.elements.add(newEl);
-                        _selectedElementIds.clear();
-                        _selectedElementIds.add(newEl.id);
-                      }, coalesceKey: 'add-element');
-                      _scheduleSlidePreviewCapture();
-                    }
+                    setState(() => _activeTool = CanvasTool.values
+                        .firstWhere((tool) => tool.name == shapeType));
                   },
                   itemBuilder: (context) => const [
                     PopupMenuItem(value: 'rectangle', child: Text('Rectangle')),
@@ -1321,15 +1472,36 @@ class _EditorPageState extends State<EditorPage> {
                                               onCancel: _cancelColorPick,
                                             ),
                                           ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+
+                                        // Creation layer: intercepts drags
+                                        // only while a drawing tool is
+                                        // armed, so select mode stays clean.
+                                        Positioned.fill(
+                                          child: IgnorePointer(
+                                            ignoring:
+                                                !_activeTool.isCreationTool,
+                                            child: GestureDetector(
+                                              behavior:
+                                                  HitTestBehavior.opaque,
+                                              onPanStart: _onCreationPanStart,
+                                              onPanUpdate:
+                                                  _onCreationPanUpdate,
+                                              onPanEnd: _onCreationPanEnd,
+                                              child: _buildCreationPreview(),
+                                            ),
+                                          ),
+                                        ),
+                                       ],
+                                     ),
+                                   ),
+                                 ),
+                               ),
+                             ),
+                           ),
+                         ),
+                       ),
+
+                       // Figma-style context toolbar for multi-selection alignment.
                     ),
 
                     // Figma-style context toolbar for multi-selection alignment.
@@ -1522,4 +1694,35 @@ extension _ElementCopyExtension on Element {
     }
     return e;
   }
+}
+
+class _PenPreviewPainter extends CustomPainter {
+  final List<double> points;
+
+  const _PenPreviewPainter({required this.points});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 4) return;
+    final path = Path();
+    for (var i = 0; i + 1 < points.length; i += 2) {
+      if (i == 0) {
+        path.moveTo(points[0], points[1]);
+      } else {
+        path.lineTo(points[i], points[i + 1]);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.blueAccent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PenPreviewPainter oldDelegate) =>
+      oldDelegate.points.length != points.length;
 }

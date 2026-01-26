@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_content_view.dart';
+import 'package:slide/ui/painters/pen_painter.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/utils/text_style_resolver.dart';
 
@@ -48,6 +50,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(boundingBox: newBox);
     if (e is ImageElement) return e.copyWith(boundingBox: newBox);
     if (e is ShapeElement) return e.copyWith(boundingBox: newBox);
+    if (e is PenElement) return e.copyWith(boundingBox: newBox);
     if (e is GroupElement) return e.copyWith(boundingBox: newBox);
     return e;
   }
@@ -57,6 +60,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(rotation: newRotation);
     if (e is ImageElement) return e.copyWith(rotation: newRotation);
     if (e is ShapeElement) return e.copyWith(rotation: newRotation);
+    if (e is PenElement) return e.copyWith(rotation: newRotation);
     if (e is GroupElement) return e.copyWith(rotation: newRotation);
     return e;
   }
@@ -66,6 +70,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (e is TextElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ImageElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ShapeElement) return e.copyWith(cornerRadius: newRadius);
+    if (e is PenElement) return e.copyWith(cornerRadius: newRadius);
     if (e is GroupElement) return e.copyWith(cornerRadius: newRadius);
     return e;
   }
@@ -445,6 +450,7 @@ class _ElementWidgetState extends State<ElementWidget> {
     if (element is TextElement) return element.boundingBox;
     if (element is ImageElement) return element.boundingBox;
     if (element is ShapeElement) return element.boundingBox;
+    if (element is PenElement) return element.boundingBox;
     return [0, 0, 100, 100];
   }
 
@@ -517,6 +523,11 @@ class _ElementWidgetState extends State<ElementWidget> {
           strokeWidth: element.strokeWidth,
           cornerRadius: element.cornerRadius,
         ),
+      );
+    } else if (element is PenElement) {
+      return CustomPaint(
+        size: Size.infinite,
+        painter: PenPainter.forElement(element),
       );
     } else if (element is GroupElement) {
       return Stack(

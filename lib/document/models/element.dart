@@ -1,6 +1,7 @@
 import 'package:slide/core/constants/enums.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 
@@ -58,6 +59,8 @@ class Element {
         return ImageElement.fromJson(json);
       case ElementType.shape:
         return ShapeElement.fromJson(json);
+      case ElementType.pen:
+        return PenElement.fromJson(json);
       case ElementType.group:
         return GroupElement.fromJson(json);
       default:
