@@ -1,8 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show FontLoader;
 import 'package:path/path.dart' as p;
 
 /// Session-wide font registry.
