@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart' show FlutterError;
@@ -47,10 +48,12 @@ class DeckBundleCodec {
     Presentation presentation,
     String targetPath, {
     required DeckSaveMode mode,
+    Map<String, Uint8List> importedFonts = const {},
   }) async {
     final archive = Archive();
-    final assets =
-        mode == DeckSaveMode.full ? await _collectAssets(presentation, archive) : <DeckAsset>[];
+    final assets = mode == DeckSaveMode.full
+        ? await _collectAssets(presentation, archive, importedFonts)
+        : <DeckAsset>[];
 
     final manifest = DeckManifest(
       saveMode: mode,
@@ -97,6 +100,7 @@ class DeckBundleCodec {
   Future<List<DeckAsset>> _collectAssets(
     Presentation presentation,
     Archive archive,
+    Map<String, Uint8List> importedFonts,
   ) async {
     final assets = <DeckAsset>[];
     var imageCounter = 0;
@@ -140,7 +144,7 @@ class DeckBundleCodec {
         ));
       }
 
-      await _collectFonts(slide, archive, assets);
+      await _collectFonts(slide, archive, assets, importedFonts);
     }
     return assets;
   }
@@ -149,21 +153,29 @@ class DeckBundleCodec {
     Slide slide,
     Archive archive,
     List<DeckAsset> assets,
+    Map<String, Uint8List> importedFonts,
   ) async {
     final families = <String>{};
     for (final element in slide.elements) {
-      if (element is TextElement && bundledFonts.containsKey(element.fontFamily)) {
+      if (element is TextElement &&
+          (bundledFonts.containsKey(element.fontFamily) ||
+              importedFonts.containsKey(element.fontFamily))) {
         families.add(element.fontFamily);
       }
     }
     for (final family in families) {
       try {
-        final ByteData fontData = await rootBundle.load(bundledFonts[family]!);
-        final name = bundledFonts[family]!.split('/').last;
-        archive.addFile(ArchiveFile.bytes(
-          '$_fontDir/$name',
-          fontData.buffer.asUint8List(),
-        ));
+        final Uint8List fontBytes;
+        final String name;
+        if (importedFonts.containsKey(family)) {
+          fontBytes = importedFonts[family]!;
+          name = '${family.replaceAll(' ', '_')}.ttf';
+        } else {
+          final ByteData data = await rootBundle.load(bundledFonts[family]!);
+          fontBytes = data.buffer.asUint8List();
+          name = bundledFonts[family]!.split('/').last;
+        }
+        archive.addFile(ArchiveFile.bytes('$_fontDir/$name', fontBytes));
         assets.add(DeckAsset(
           id: 'font-${family.toLowerCase()}',
           kind: DeckAssetKind.font,

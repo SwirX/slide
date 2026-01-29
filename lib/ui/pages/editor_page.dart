@@ -10,6 +10,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/document_storage.dart';
+import 'package:slide/core/services/font_library_service.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
@@ -495,7 +496,12 @@ class _EditorPageState extends State<EditorPage> {
 
     final String targetPath = _withSldeckExtension(_filePath);
     try {
-      await _deckCodec.writeBundle(_presentation!, targetPath, mode: mode);
+      await _deckCodec.writeBundle(
+        _presentation!,
+        targetPath,
+        mode: mode,
+        importedFonts: FontLibraryService.instance.importedFonts,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
