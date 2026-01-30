@@ -7,18 +7,21 @@ class Slide {
   final String title;
   final List<Element> elements;
   Uint8List? thumbnailBytes;
+  String backgroundColorHex;
 
   Slide({
     required this.id,
     required this.title,
     required this.elements,
     this.thumbnailBytes,
+    this.backgroundColorHex = '#FFFFFF',
   });
 
   Map<String, dynamic> toJson() {
     return {
       'id': id,
       'title': title,
+      'backgroundColorHex': backgroundColorHex,
       'elements': elements.map((e) => e.toJson()).toList(),
     };
   }
@@ -27,6 +30,7 @@ class Slide {
     return Slide(
       id: json['id'],
       title: json['title'],
+      backgroundColorHex: json['backgroundColorHex'] ?? '#FFFFFF',
       elements: (json['elements'] as List)
           .map((elementJson) => Element.fromJson(elementJson))
           .toList(),

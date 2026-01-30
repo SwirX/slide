@@ -16,6 +16,8 @@ class PenElement extends Element {
     super.fillColorHex = '#FFFFFF',
     super.strokeColorHex,
     super.strokeWidth = 2.0,
+    super.anchorX = 0.5,
+    super.anchorY = 0.5,
   }) : super(type: ElementType.pen);
 
   @override
@@ -25,6 +27,8 @@ class PenElement extends Element {
       'type': type.name,
       'points': points,
       'boundingBox': boundingBox,
+      'anchorX': anchorX,
+      'anchorY': anchorY,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
       'opacity': opacity,
@@ -46,6 +50,8 @@ class PenElement extends Element {
       fillColorHex: json['fillColorHex'] ?? '#FFFFFF',
       strokeColorHex: json['strokeColorHex'],
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 2.0,
+      anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
+      anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
     );
   }
 
@@ -59,6 +65,8 @@ class PenElement extends Element {
     String? fillColorHex,
     String? strokeColorHex,
     double? strokeWidth,
+    double? anchorX,
+    double? anchorY,
   }) {
     return PenElement(
       id: id ?? this.id,
@@ -70,6 +78,8 @@ class PenElement extends Element {
       fillColorHex: fillColorHex ?? this.fillColorHex,
       strokeColorHex: strokeColorHex ?? this.strokeColorHex,
       strokeWidth: strokeWidth ?? this.strokeWidth,
+      anchorX: anchorX ?? this.anchorX,
+      anchorY: anchorY ?? this.anchorY,
     );
   }
 }

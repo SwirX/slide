@@ -31,6 +31,8 @@ class TextElement extends Element {
     super.fillColorHex = '#FFFFFF',
     super.strokeColorHex,
     super.strokeWidth = 0.0,
+    super.anchorX = 0.5,
+    super.anchorY = 0.5,
   });
 
   Map<String, dynamic> typographyToJson() {
@@ -54,6 +56,8 @@ class TextElement extends Element {
       'fontFamily': fontFamily,
       ...typographyToJson(),
       'boundingBox': boundingBox,
+      'anchorX': anchorX,
+      'anchorY': anchorY,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
       'opacity': opacity,
@@ -80,6 +84,8 @@ class TextElement extends Element {
     String? fillColorHex,
     String? strokeColorHex,
     double? strokeWidth,
+    double? anchorX,
+    double? anchorY,
   }) {
     return TextElement(
       id: id,
@@ -99,6 +105,8 @@ class TextElement extends Element {
       fillColorHex: fillColorHex ?? this.fillColorHex,
       strokeColorHex: strokeColorHex ?? this.strokeColorHex,
       strokeWidth: strokeWidth ?? this.strokeWidth,
+      anchorX: anchorX ?? this.anchorX,
+      anchorY: anchorY ?? this.anchorY,
     );
   }
 
@@ -121,6 +129,8 @@ class TextElement extends Element {
       fillColorHex: json['fillColorHex'] ?? '#FFFFFF',
       strokeColorHex: json['strokeColorHex'],
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
+      anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
+      anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
     );
   }
 }

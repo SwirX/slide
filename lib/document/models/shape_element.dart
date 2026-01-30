@@ -14,6 +14,8 @@ class ShapeElement extends Element {
     super.fillColorHex = '#2196F3',
     super.strokeColorHex,
     super.strokeWidth = 0.0,
+    super.anchorX = 0.5,
+    super.anchorY = 0.5,
   }) : super(type: ElementType.shape);
 
   @override
@@ -23,6 +25,8 @@ class ShapeElement extends Element {
       'type': type.name,
       'shapeType': shapeType,
       'boundingBox': boundingBox,
+      'anchorX': anchorX,
+      'anchorY': anchorY,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
       'opacity': opacity,
@@ -41,6 +45,8 @@ class ShapeElement extends Element {
     String? fillColorHex,
     String? strokeColorHex,
     double? strokeWidth,
+    double? anchorX,
+    double? anchorY,
   }) {
     return ShapeElement(
       id: id,
@@ -52,6 +58,8 @@ class ShapeElement extends Element {
       fillColorHex: fillColorHex ?? this.fillColorHex,
       strokeColorHex: strokeColorHex ?? this.strokeColorHex,
       strokeWidth: strokeWidth ?? this.strokeWidth,
+      anchorX: anchorX ?? this.anchorX,
+      anchorY: anchorY ?? this.anchorY,
     );
   }
 
@@ -66,6 +74,8 @@ class ShapeElement extends Element {
       fillColorHex: json['fillColorHex'] ?? '#2196F3',
       strokeColorHex: json['strokeColorHex'],
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
+      anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
+      anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
     );
   }
 }
