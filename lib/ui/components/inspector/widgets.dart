@@ -40,7 +40,7 @@ class PropertyCard extends StatelessWidget {
                       fontSize: 11, color: Colors.white54, letterSpacing: 0.3),
                 ),
               ),
-              if (trailing != null) trailing!,
+              ?trailing!,
             ],
           ),
           const SizedBox(height: 8),
