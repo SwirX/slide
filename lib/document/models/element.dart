@@ -16,6 +16,9 @@ class Element {
   final double strokeWidth;
   final List<double> boundingBox;
 
+  /// Optional display label used by the layers panel.
+  final String? name;
+
   /// Rotation pivot inside the bounding box, in relative 0..1 coordinates
   /// (0.5/0.5 = center).
   final double anchorX;
@@ -31,6 +34,7 @@ class Element {
     this.strokeColorHex,
     this.strokeWidth = 0.0,
     this.boundingBox = const [50, 50, 200, 50],
+    this.name,
     this.anchorX = 0.5,
     this.anchorY = 0.5,
   });
@@ -46,6 +50,7 @@ class Element {
       'strokeColorHex': strokeColorHex,
       'strokeWidth': strokeWidth,
       'boundingBox': boundingBox,
+      if (name != null) 'name': name,
       'anchorX': anchorX,
       'anchorY': anchorY,
     };
