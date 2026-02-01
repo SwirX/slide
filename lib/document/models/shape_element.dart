@@ -14,6 +14,7 @@ class ShapeElement extends Element {
     super.fillColorHex = '#2196F3',
     super.strokeColorHex,
     super.strokeWidth = 0.0,
+    super.name,
     super.anchorX = 0.5,
     super.anchorY = 0.5,
   }) : super(type: ElementType.shape);
@@ -33,6 +34,7 @@ class ShapeElement extends Element {
       'fillColorHex': fillColorHex,
       'strokeColorHex': strokeColorHex,
       'strokeWidth': strokeWidth,
+      'name': name,
     };
   }
 
@@ -47,6 +49,7 @@ class ShapeElement extends Element {
     double? strokeWidth,
     double? anchorX,
     double? anchorY,
+    String? name,
   }) {
     return ShapeElement(
       id: id,
@@ -60,6 +63,7 @@ class ShapeElement extends Element {
       strokeWidth: strokeWidth ?? this.strokeWidth,
       anchorX: anchorX ?? this.anchorX,
       anchorY: anchorY ?? this.anchorY,
+      name: name ?? this.name,
     );
   }
 
@@ -76,6 +80,7 @@ class ShapeElement extends Element {
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
       anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
       anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
+      name: json['name'] as String?,
     );
   }
 }

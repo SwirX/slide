@@ -18,6 +18,7 @@ class ImageElement extends Element {
     super.fillColorHex = '#2196F3',
     super.strokeColorHex,
     super.strokeWidth = 0.0,
+    super.name,
     super.anchorX = 0.5,
     super.anchorY = 0.5,
   }) : super(type: ElementType.image);
@@ -38,6 +39,7 @@ class ImageElement extends Element {
       'fillColorHex': fillColorHex,
       'strokeColorHex': strokeColorHex,
       'strokeWidth': strokeWidth,
+      'name': name,
     };
   }
 
@@ -53,6 +55,7 @@ class ImageElement extends Element {
     double? strokeWidth,
     double? anchorX,
     double? anchorY,
+    String? name,
   }) {
     return ImageElement(
       id: id,
@@ -67,6 +70,7 @@ class ImageElement extends Element {
       strokeWidth: strokeWidth ?? this.strokeWidth,
       anchorX: anchorX ?? this.anchorX,
       anchorY: anchorY ?? this.anchorY,
+      name: name ?? this.name,
     );
   }
 
@@ -88,6 +92,7 @@ class ImageElement extends Element {
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
       anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
       anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
+      name: json['name'] as String?,
     );
   }
 }
