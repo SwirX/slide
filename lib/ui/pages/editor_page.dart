@@ -1170,6 +1170,7 @@ class _EditorPageState extends State<EditorPage> {
         focusNode: _canvasFocusNode,
         onKeyEvent: _handleCanvasKeyEvent,
         child: Scaffold(
+          backgroundColor: const Color(0xFF131316),
           appBar: AppBar(
             backgroundColor: Colors.grey[900],
             elevation: 0,
@@ -1332,15 +1333,26 @@ class _EditorPageState extends State<EditorPage> {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
-                width: _isSlidesOpen ? 180.0 : 40.0,
-                color: Colors.grey[900],
+                width: _isSlidesOpen ? 184.0 : 44.0,
+                margin: const EdgeInsets.fromLTRB(10, 66, 0, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C21),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
                 child: ClipRect(
                   child: OverflowBox(
-                    minWidth: 40.0,
-                    maxWidth: 180.0,
+                    minWidth: 44.0,
+                    maxWidth: 184.0,
                     alignment: Alignment.topLeft,
                     child: SizedBox(
-                      width: _isSlidesOpen ? 180.0 : 40.0,
+                      width: _isSlidesOpen ? 184.0 : 44.0,
                       child: _isSlidesOpen
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1414,8 +1426,8 @@ class _EditorPageState extends State<EditorPage> {
                       behavior: HitTestBehavior.opaque,
                       onTap: _deselectAllElements,
                       child: Container(
-                        color: Colors.grey[950],
-                        padding: const EdgeInsets.all(24.0),
+                        color: Colors.transparent,
+                        padding: const EdgeInsets.fromLTRB(20, 62, 20, 20),
                         child: InteractiveViewer(
                           transformationController: _zoomController,
                           minScale: ZoomHud.minScale,
@@ -1540,15 +1552,26 @@ class _EditorPageState extends State<EditorPage> {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
-                width: _isPropertiesOpen ? 260.0 : 44.0,
-                color: Colors.grey[850],
+                width: _isPropertiesOpen ? 264.0 : 44.0,
+                margin: const EdgeInsets.fromLTRB(0, 66, 10, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C21),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
                 child: ClipRect(
                   child: OverflowBox(
                     minWidth: 40.0,
-                    maxWidth: 260.0,
+                    maxWidth: 264.0,
                     alignment: Alignment.topRight,
                     child: SizedBox(
-                      width: _isPropertiesOpen ? 260.0 : 44.0,
+                      width: _isPropertiesOpen ? 264.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
                               selectedElement:
