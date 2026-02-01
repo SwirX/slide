@@ -25,6 +25,7 @@ import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_widget.dart';
 import 'package:slide/ui/components/alignment_toolbar.dart';
+import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
@@ -727,19 +728,6 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
-  Future<void> _deleteFile() async {
-    final deleted = await _documentStorage.deleteFile(_filePath);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            deleted ? 'File deleted successfully!' : 'File does not exist.',
-          ),
-        ),
-      );
-    }
-  }
-
   Widget _buildSlidePreviewCard(Slide slide, int index) {
     final isSelected = slide == _currentSlide;
 
@@ -753,13 +741,13 @@ class _EditorPageState extends State<EditorPage> {
           });
           _scheduleSlidePreviewCapture();
         },
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           width: 156,
           height: 88,
           decoration: BoxDecoration(
-            color: Colors.grey[850],
-            borderRadius: BorderRadius.circular(8),
+            color: parseHexColor(slide.backgroundColorHex),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isSelected ? Colors.blueAccent : Colors.grey.shade800,
               width: isSelected ? 2 : 1,
@@ -1170,19 +1158,39 @@ class _EditorPageState extends State<EditorPage> {
         focusNode: _canvasFocusNode,
         onKeyEvent: _handleCanvasKeyEvent,
         child: Scaffold(
-          appBar: AppBar(
-            backgroundColor: Colors.grey[900],
-            elevation: 0,
-            titleSpacing: 16,
-            title: Row(
-              children: [
-                Text(
-                  _presentation?.title ?? 'Presentation',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(width: 16),
-                const VerticalDivider(width: 16, thickness: 1, indent: 12, endIndent: 12),
-                
+          backgroundColor: const Color(0xFF131316),
+          body: Column(
+            children: [
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1C1C21),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 150),
+                        child: Text(
+                          _presentation?.title ?? 'Presentation',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
                 IconButton(
                   tooltip: 'Select Tool',
                   icon: Icon(Icons.near_me,
@@ -1264,13 +1272,36 @@ class _EditorPageState extends State<EditorPage> {
                     setState(() => _activeTool = CanvasTool.values
                         .firstWhere((tool) => tool.name == shapeType));
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'rectangle', child: Text('Rectangle')),
-                    PopupMenuItem(value: 'circle', child: Text('Circle')),
-                    PopupMenuItem(value: 'triangle', child: Text('Triangle')),
-                    PopupMenuItem(value: 'star', child: Text('Star')),
-                    PopupMenuItem(value: 'line', child: Text('Line')),
-                    PopupMenuItem(value: 'arrow', child: Text('Arrow')),
+                  itemBuilder: (context) => [
+                    for (final type in const [
+                      'rectangle', 'circle', 'triangle', 'star', 'line', 'arrow'
+                    ])
+                      PopupMenuItem(
+                        value: type,
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 26,
+                              height: 20,
+                              child: CustomPaint(
+                                painter: ShapePainter(
+                                  shapeType: type,
+                                  fillColor: Colors.white70,
+                                  strokeColor: Colors.white70,
+                                  strokeWidth:
+                                      type == 'line' || type == 'arrow' ? 2 : 0,
+                                  cornerRadius: 2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              type[0].toUpperCase() + type.substring(1),
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
 
@@ -1285,8 +1316,7 @@ class _EditorPageState extends State<EditorPage> {
                   onPressed: _history.canRedo ? _redoLastChange : null,
                 ),
 
-                const Spacer(),
-
+                      const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
                 IconButton(
                   tooltip: 'Present (full screen)',
                   icon: const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.greenAccent),
@@ -1316,31 +1346,40 @@ class _EditorPageState extends State<EditorPage> {
                     }
                   },
                 ),
-                IconButton(
-                  tooltip: 'Delete File',
-                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
-                  onPressed: _deleteFile,
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-          body: Row(
+              ),
+              Expanded(
+                child: Row(
             mainAxisAlignment: MainAxisAlignment.start,
+
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Left Sidebar - Slides Preview List (Animated Collapsible)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
-                width: _isSlidesOpen ? 180.0 : 40.0,
-                color: Colors.grey[900],
+                width: _isSlidesOpen ? 184.0 : 44.0,
+                margin: const EdgeInsets.fromLTRB(10, 8, 0, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C21),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
                 child: ClipRect(
                   child: OverflowBox(
-                    minWidth: 40.0,
-                    maxWidth: 180.0,
+                    minWidth: 44.0,
+                    maxWidth: 184.0,
                     alignment: Alignment.topLeft,
                     child: SizedBox(
-                      width: _isSlidesOpen ? 180.0 : 40.0,
+                      width: _isSlidesOpen ? 184.0 : 44.0,
                       child: _isSlidesOpen
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1414,8 +1453,8 @@ class _EditorPageState extends State<EditorPage> {
                       behavior: HitTestBehavior.opaque,
                       onTap: _deselectAllElements,
                       child: Container(
-                        color: Colors.grey[950],
-                        padding: const EdgeInsets.all(24.0),
+                        color: Colors.transparent,
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                         child: InteractiveViewer(
                           transformationController: _zoomController,
                           minScale: ZoomHud.minScale,
@@ -1540,15 +1579,26 @@ class _EditorPageState extends State<EditorPage> {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
-                width: _isPropertiesOpen ? 260.0 : 44.0,
-                color: Colors.grey[850],
+                width: _isPropertiesOpen ? 264.0 : 44.0,
+                margin: const EdgeInsets.fromLTRB(0, 8, 10, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C21),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
                 child: ClipRect(
                   child: OverflowBox(
                     minWidth: 40.0,
-                    maxWidth: 260.0,
+                    maxWidth: 264.0,
                     alignment: Alignment.topRight,
                     child: SizedBox(
-                      width: _isPropertiesOpen ? 260.0 : 44.0,
+                      width: _isPropertiesOpen ? 264.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
                               selectedElement:
@@ -1643,12 +1693,15 @@ class _EditorPageState extends State<EditorPage> {
                                 ),
                               ],
                             ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+                     ),
+                   ),
+                 ),
+               ),
+             ],
+           ),
+         ),
+       ],
+     ),
         ),
       ),
     );

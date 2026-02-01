@@ -149,7 +149,7 @@ class _PropertyInspectorState extends State<PropertyInspector> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 260,
+      width: 264,
       color: Colors.grey[900],
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
