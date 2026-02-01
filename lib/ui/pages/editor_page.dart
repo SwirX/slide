@@ -26,6 +26,7 @@ import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_widget.dart';
 import 'package:slide/ui/components/alignment_toolbar.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
+import 'package:slide/ui/components/slide_preview_card.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
@@ -728,158 +729,6 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
-  Widget _buildSlidePreviewCard(Slide slide, int index) {
-    final isSelected = slide == _currentSlide;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: InkWell(
-        onTap: () {
-          setState(() {
-            _currentSlide = slide;
-            _selectedElementIds.clear();
-          });
-          _scheduleSlidePreviewCapture();
-        },
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          width: 156,
-          height: 88,
-          decoration: BoxDecoration(
-            color: parseHexColor(slide.backgroundColorHex),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isSelected ? Colors.blueAccent : Colors.grey.shade800,
-              width: isSelected ? 2 : 1,
-            ),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(7),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: slide.thumbnailBytes != null
-                      ? Image.memory(
-                          slide.thumbnailBytes!,
-                          fit: BoxFit.cover,
-                        )
-                      : Container(
-                          color: Colors.grey[850],
-                          child: Center(
-                            child: Text(
-                              '${index + 1}. ${slide.title}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ),
-                        ),
-                ),
-                Positioned(
-                  left: 6,
-                  top: 6,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${index + 1}',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-                if ((_presentation?.slides.length ?? 0) > 1)
-                  Positioned(
-                    right: 6,
-                    top: 6,
-                    child: GestureDetector(
-                      onTap: () {
-                        _mutate(() {
-                          _presentation!.slides.removeAt(index);
-                          if (_currentSlide == slide) {
-                            _currentSlide = _presentation!.slides.first;
-                          }
-                        }, coalesceKey: 'delete-slide');
-                        _scheduleSlidePreviewCapture();
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.6),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close, size: 12, color: Colors.redAccent),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _slideCardAction(
-                          tooltip: 'Move up',
-                          icon: Icons.arrow_upward,
-                          enabled: index > 0,
-                          onTap: () => _reorderSlide(index, index - 1),
-                        ),
-                        _slideCardAction(
-                          tooltip: 'Duplicate slide',
-                          icon: Icons.copy,
-                          enabled: true,
-                          onTap: () => _duplicateSlide(index),
-                        ),
-                        _slideCardAction(
-                          tooltip: 'Move down',
-                          icon: Icons.arrow_downward,
-                          enabled:
-                              _presentation != null && index < _presentation!.slides.length - 1,
-                          onTap: () => _reorderSlide(index, index + 1),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _slideCardAction({
-    required String tooltip,
-    required IconData icon,
-    required bool enabled,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 400),
-      child: GestureDetector(
-        onTap: enabled ? onTap : null,
-        child: Icon(
-          icon,
-          size: 14,
-          color: enabled ? Colors.white70 : Colors.white24,
-        ),
-      ),
-    );
-  }
-
   Widget _buildAddSlideCard() {
     return InkWell(
       onTap: _addNewSlide,
@@ -1410,21 +1259,71 @@ class _EditorPageState extends State<EditorPage> {
                                   ),
                                 ),
                                 Expanded(
-                                  child: ListView.builder(
+                                  child: ReorderableListView.builder(
+                                    buildDefaultDragHandles: false,
                                     itemCount:
-                                        (_presentation?.slides.length ?? 0) + 1,
+                                        (_presentation?.slides.length ?? 0),
+                                    onReorder: (oldIndex, newIndex) {
+                                      final target =
+                                          newIndex > oldIndex
+                                              ? newIndex - 1
+                                              : newIndex;
+                                      _reorderSlide(oldIndex, target);
+                                    },
+                                    proxyDecorator: (child, index, animation) =>
+                                        AnimatedBuilder(
+                                      animation: animation,
+                                      builder: (context, _) => Transform.scale(
+                                        scale:
+                                            1.0 + 0.04 * animation.value,
+                                        child: child,
+                                      ),
+                                    ),
                                     itemBuilder: (context, index) {
-                                      final slidesCount =
-                                          _presentation?.slides.length ?? 0;
-                                      if (index == slidesCount) {
-                                        return _buildAddSlideCard();
-                                      }
-
-                                      final slide = _presentation!.slides[index];
-                                      return _buildSlidePreviewCard(slide, index);
+                                      final slide =
+                                          _presentation!.slides[index];
+                                      return ReorderableDragStartListener(
+                                        key: ValueKey(slide.id),
+                                        index: index,
+                                        child: SlidePreviewCard(
+                                          slide: slide,
+                                          index: index,
+                                          isSelected: slide == _currentSlide,
+                                          canMoveUp: index > 0,
+                                          canMoveDown: index <
+                                              (_presentation?.slides.length ??
+                                                      0) -
+                                                  1,
+                                          onSelect: () {
+                                            setState(() {
+                                              _currentSlide = slide;
+                                              _selectedElementIds.clear();
+                                            });
+                                            _scheduleSlidePreviewCapture();
+                                          },
+                                          onDuplicate: () =>
+                                              _duplicateSlide(index),
+                                          onMove: (target) =>
+                                              _reorderSlide(index, target),
+                                          onDelete: () {
+                                            _mutate(() {
+                                              _presentation!.slides
+                                                  .removeAt(index);
+                                              if (_currentSlide == slide &&
+                                                  _presentation!
+                                                      .slides.isNotEmpty) {
+                                                _currentSlide = _presentation!
+                                                    .slides.first;
+                                              }
+                                            }, coalesceKey: 'delete-slide');
+                                            _scheduleSlidePreviewCapture();
+                                          },
+                                        ),
+                                      );
                                     },
                                   ),
                                 ),
+                                _buildAddSlideCard(),
                               ],
                             )
                           : Column(
