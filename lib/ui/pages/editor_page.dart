@@ -27,6 +27,7 @@ import 'package:slide/ui/components/element_widget.dart';
 import 'package:slide/ui/components/alignment_toolbar.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/components/slide_preview_card.dart';
+import 'package:slide/ui/components/element_layers_panel.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
@@ -54,6 +55,7 @@ class _EditorPageState extends State<EditorPage> {
   final List<Element> _clipboardElements = [];
   Offset? _dragStartGlobalPosition;
   bool _isSlidesOpen = true;
+  bool _isLayersOpen = false;
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
   final TransformationController _zoomController = TransformationController();
@@ -729,6 +731,51 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
+  void _reorderElements(int fromIndex, int toIndex) {
+    final slide = _currentSlide;
+    if (slide == null || fromIndex == toIndex) return;
+    _mutate(() {
+      final moved = slide.elements.removeAt(fromIndex);
+      slide.elements.insert(toIndex, moved);
+    }, coalesceKey: 'reorder-element');
+    _scheduleSlidePreviewCapture();
+  }
+
+  Element _withName(Element element, String name) {
+    if (element is TextElement) return element.copyWith(name: name);
+    if (element is ImageElement) return element.copyWith(name: name);
+    if (element is ShapeElement) return element.copyWith(name: name);
+    if (element is PenElement) return element.copyWith(name: name);
+    if (element is GroupElement) return element.copyWith(name: name);
+    return element;
+  }
+
+  void _renameElement(String id, String name) {
+    final element = _currentSlide?.elements.firstWhere((e) => e.id == id);
+    if (element == null) return;
+    _mutate(
+      () => _currentSlide?.updateElement(_withName(element, name)),
+      coalesceKey: 'rename:$id',
+    );
+  }
+
+  void _duplicateElementById(String id) {
+    final slide = _currentSlide;
+    final element = slide?.elements.firstWhere((e) => e.id == id);
+    if (slide == null || element == null) return;
+    final copy = element.copyWithId('${id}_copy_${DateTime.now().millisecondsSinceEpoch}');
+    copy.boundingBox[0] += 20;
+    copy.boundingBox[1] += 20;
+    _mutate(() => slide.addElement(copy), coalesceKey: 'duplicate-element');
+  }
+
+  void _deleteElementById(String id) {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    _mutate(() => slide.removeElement(id), coalesceKey: 'delete-element:$id');
+    _selectedElementIds.remove(id);
+  }
+
   Widget _buildAddSlideCard() {
     return InkWell(
       onTap: _addNewSlide,
@@ -1155,6 +1202,13 @@ class _EditorPageState extends State<EditorPage> {
                 ),
 
                 IconButton(
+                  tooltip: 'Toggle Layers Panel',
+                  icon: Icon(Icons.layers_outlined,
+                      size: 19,
+                      color: _isLayersOpen ? Colors.blueAccent : null),
+                  onPressed: () => setState(() => _isLayersOpen = !_isLayersOpen),
+                ),
+                IconButton(
                   tooltip: 'Undo (Ctrl+Z)',
                   icon: const Icon(Icons.undo, size: 20),
                   onPressed: _history.canUndo ? _undoLastChange : null,
@@ -1339,6 +1393,73 @@ class _EditorPageState extends State<EditorPage> {
                                 ),
                               ],
                             ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Element Layers Panel (collapsible floating list)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.fastOutSlowIn,
+                width: _isLayersOpen ? 190.0 : 0.0,
+                margin: const EdgeInsets.fromLTRB(6, 8, 0, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C21),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: ClipRect(
+                  child: OverflowBox(
+                    minWidth: 190.0,
+                    maxWidth: 190.0,
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: 190.0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding:
+                                const EdgeInsets.fromLTRB(12, 10, 4, 2),
+                            child: Row(
+                              children: [
+                                const Text('Layers',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600)),
+                                const Spacer(),
+                                IconButton(
+                                  icon: const Icon(Icons.chevron_left,
+                                      size: 16, color: Colors.grey),
+                                  tooltip: 'Hide Layers',
+                                  onPressed: () =>
+                                      setState(() => _isLayersOpen = false),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: ElementLayersPanel(
+                              elements:
+                                  _currentSlide?.elements ?? const [],
+                              selectedIds: _selectedElementIds.toList(),
+                              onSelect: (id) =>
+                                  _handleElementSelection(id),
+                              onRename: _renameElement,
+                              onReorder: _reorderElements,
+                              onDuplicate: _duplicateElementById,
+                              onDelete: _deleteElementById,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
