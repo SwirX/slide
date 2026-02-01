@@ -99,9 +99,12 @@ class ElementLayersPanel extends StatelessWidget {
       },
       proxyDecorator: (child, index, animation) => AnimatedBuilder(
         animation: animation,
-        builder: (context, _) => Transform.scale(
-          scale: 1.03 + 0.03 * animation.value,
-          child: child,
+        builder: (context, _) => Material(
+          color: Colors.transparent,
+          child: Transform.scale(
+            scale: 1.03 + 0.03 * animation.value,
+            child: child,
+          ),
         ),
       ),
       itemBuilder: (context, displayIndex) {
