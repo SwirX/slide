@@ -25,6 +25,7 @@ import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_widget.dart';
 import 'package:slide/ui/components/alignment_toolbar.dart';
+import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
@@ -740,13 +741,13 @@ class _EditorPageState extends State<EditorPage> {
           });
           _scheduleSlidePreviewCapture();
         },
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           width: 156,
           height: 88,
           decoration: BoxDecoration(
-            color: Colors.grey[850],
-            borderRadius: BorderRadius.circular(8),
+            color: parseHexColor(slide.backgroundColorHex),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isSelected ? Colors.blueAccent : Colors.grey.shade800,
               width: isSelected ? 2 : 1,
@@ -1271,13 +1272,36 @@ class _EditorPageState extends State<EditorPage> {
                     setState(() => _activeTool = CanvasTool.values
                         .firstWhere((tool) => tool.name == shapeType));
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'rectangle', child: Text('Rectangle')),
-                    PopupMenuItem(value: 'circle', child: Text('Circle')),
-                    PopupMenuItem(value: 'triangle', child: Text('Triangle')),
-                    PopupMenuItem(value: 'star', child: Text('Star')),
-                    PopupMenuItem(value: 'line', child: Text('Line')),
-                    PopupMenuItem(value: 'arrow', child: Text('Arrow')),
+                  itemBuilder: (context) => [
+                    for (final type in const [
+                      'rectangle', 'circle', 'triangle', 'star', 'line', 'arrow'
+                    ])
+                      PopupMenuItem(
+                        value: type,
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 26,
+                              height: 20,
+                              child: CustomPaint(
+                                painter: ShapePainter(
+                                  shapeType: type,
+                                  fillColor: Colors.white70,
+                                  strokeColor: Colors.white70,
+                                  strokeWidth:
+                                      type == 'line' || type == 'arrow' ? 2 : 0,
+                                  cornerRadius: 2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              type[0].toUpperCase() + type.substring(1),
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
 
