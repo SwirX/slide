@@ -1426,7 +1426,9 @@ class _EditorPageState extends State<EditorPage> {
                               aspectRatio: 16 / 9,
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color: Colors.grey[850],
+                                  color: parseHexColor(
+                                      _currentSlide?.backgroundColorHex ??
+                                          '#FFFFFF'),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
                                     color:
@@ -1538,15 +1540,15 @@ class _EditorPageState extends State<EditorPage> {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
-                width: _isPropertiesOpen ? 220.0 : 40.0,
+                width: _isPropertiesOpen ? 260.0 : 44.0,
                 color: Colors.grey[850],
                 child: ClipRect(
                   child: OverflowBox(
                     minWidth: 40.0,
-                    maxWidth: 220.0,
+                    maxWidth: 260.0,
                     alignment: Alignment.topRight,
                     child: SizedBox(
-                      width: _isPropertiesOpen ? 220.0 : 40.0,
+                      width: _isPropertiesOpen ? 260.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
                               selectedElement:
@@ -1618,6 +1620,16 @@ class _EditorPageState extends State<EditorPage> {
                                   });
                                 }
                               },
+                              onDeleteSelected: _deleteSelectedElements,
+                              onSlideBackgroundChanged: (hex) {
+                                final slide = _currentSlide;
+                                if (slide == null) return;
+                                _mutate(
+                                  () => slide.backgroundColorHex = hex,
+                                  coalesceKey: 'slide-bg',
+                                );
+                                _scheduleSlidePreviewCapture();
+                              },
                             )
                           : Column(
                               children: [
@@ -1644,62 +1656,7 @@ class _EditorPageState extends State<EditorPage> {
 }
 
 extension _ElementCopyExtension on Element {
-  Element _copyWithId(String newId) {
-    final e = this;
-    if (e is TextElement) {
-      return TextElement(
-        id: newId,
-        text: e.text,
-        fontSize: e.fontSize,
-        fontFamily: e.fontFamily,
-        boundingBox: List<double>.from(e.boundingBox),
-        rotation: e.rotation,
-        cornerRadius: e.cornerRadius,
-        opacity: e.opacity,
-        fillColorHex: e.fillColorHex,
-        strokeColorHex: e.strokeColorHex,
-        strokeWidth: e.strokeWidth,
-      );
-    } else if (e is ImageElement) {
-      return ImageElement(
-        id: newId,
-        imageUrl: e.imageUrl,
-        imageSource: e.imageSource,
-        boundingBox: List<double>.from(e.boundingBox),
-        rotation: e.rotation,
-        cornerRadius: e.cornerRadius,
-        opacity: e.opacity,
-        fillColorHex: e.fillColorHex,
-        strokeColorHex: e.strokeColorHex,
-        strokeWidth: e.strokeWidth,
-      );
-    } else if (e is ShapeElement) {
-      return ShapeElement(
-        id: newId,
-        shapeType: e.shapeType,
-        boundingBox: List<double>.from(e.boundingBox),
-        rotation: e.rotation,
-        cornerRadius: e.cornerRadius,
-        opacity: e.opacity,
-        fillColorHex: e.fillColorHex,
-        strokeColorHex: e.strokeColorHex,
-        strokeWidth: e.strokeWidth,
-      );
-    } else if (e is GroupElement) {
-      return GroupElement(
-        id: newId,
-        elements: e.elements,
-        boundingBox: List<double>.from(e.boundingBox),
-        rotation: e.rotation,
-        cornerRadius: e.cornerRadius,
-        opacity: e.opacity,
-        fillColorHex: e.fillColorHex,
-        strokeColorHex: e.strokeColorHex,
-        strokeWidth: e.strokeWidth,
-      );
-    }
-    return e;
-  }
+  Element _copyWithId(String newId) => copyWithId(newId);
 }
 
 class _PenPreviewPainter extends CustomPainter {

@@ -14,11 +14,13 @@ extension ElementCopyExtension on Element {
     return copyWithFields(id: newId);
   }
 
-  Element copyWithFields({String? id, List<double>? boundingBox}) {
+  Element copyWithFields({String? id, List<double>? boundingBox, double? anchorX, double? anchorY}) {
     final Element self = this;
     final String nextId = id ?? self.id;
     final List<double> nextBox =
         boundingBox ?? List<double>.from(self.boundingBox);
+    final double nextAnchorX = anchorX ?? self.anchorX;
+    final double nextAnchorY = anchorY ?? self.anchorY;
 
     if (self is TextElement) {
       return TextElement(
@@ -39,6 +41,8 @@ extension ElementCopyExtension on Element {
         fillColorHex: self.fillColorHex,
         strokeColorHex: self.strokeColorHex,
         strokeWidth: self.strokeWidth,
+        anchorX: nextAnchorX,
+        anchorY: nextAnchorY,
       );
     }
     if (self is ImageElement) {
@@ -53,6 +57,8 @@ extension ElementCopyExtension on Element {
         fillColorHex: self.fillColorHex,
         strokeColorHex: self.strokeColorHex,
         strokeWidth: self.strokeWidth,
+        anchorX: nextAnchorX,
+        anchorY: nextAnchorY,
       );
     }
     if (self is ShapeElement) {
@@ -66,6 +72,8 @@ extension ElementCopyExtension on Element {
         fillColorHex: self.fillColorHex,
         strokeColorHex: self.strokeColorHex,
         strokeWidth: self.strokeWidth,
+        anchorX: nextAnchorX,
+        anchorY: nextAnchorY,
       );
     }
     if (self is PenElement) {
@@ -79,6 +87,8 @@ extension ElementCopyExtension on Element {
         fillColorHex: self.fillColorHex,
         strokeColorHex: self.strokeColorHex,
         strokeWidth: self.strokeWidth,
+        anchorX: nextAnchorX,
+        anchorY: nextAnchorY,
       );
     }
     if (self is GroupElement) {
@@ -92,6 +102,8 @@ extension ElementCopyExtension on Element {
         fillColorHex: self.fillColorHex,
         strokeColorHex: self.strokeColorHex,
         strokeWidth: self.strokeWidth,
+        anchorX: nextAnchorX,
+        anchorY: nextAnchorY,
       );
     }
     return self;

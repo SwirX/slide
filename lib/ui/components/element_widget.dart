@@ -41,9 +41,21 @@ class _ElementWidgetState extends State<ElementWidget> {
   double _initialH = 0;
   double _initialRotation = 0;
   double _initialCornerRadius = 0;
+  double _initialAnchorX = 0.5;
+  double _initialAnchorY = 0.5;
   Offset? _rotationCenter;
   double _startRotationAngle = 0;
   bool pressed = false;
+
+  Element _copyElementAnchors(double anchorX, double anchorY) {
+    final e = widget.element;
+    if (e is TextElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
+    if (e is ImageElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
+    if (e is ShapeElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
+    if (e is PenElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
+    if (e is GroupElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
+    return e;
+  }
 
   Element _copyElementBox(List<double> newBox) {
     final e = widget.element;
@@ -173,6 +185,8 @@ class _ElementWidgetState extends State<ElementWidget> {
 
     final double rotationAngle = widget.element.rotation * (math.pi / 180.0);
     const double pad = 40.0;
+    final double anchorLeft = pad + widget.element.anchorX * w;
+    final double anchorTop = pad + widget.element.anchorY * h;
 
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 150),
@@ -184,6 +198,7 @@ class _ElementWidgetState extends State<ElementWidget> {
         height: h + (pad * 2),
         child: Transform.rotate(
           angle: rotationAngle,
+          origin: Offset(anchorLeft, anchorTop),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -242,6 +257,42 @@ class _ElementWidgetState extends State<ElementWidget> {
               ),
 
               if (widget.isSelected) ...[
+                // Draggable anchor crosshair: sets the rotation pivot.
+                Positioned(
+                  left: anchorLeft - 11,
+                  top: anchorTop - 11,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.move,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (details) {
+                        _dragStartPos = details.globalPosition;
+                        _initialAnchorX = widget.element.anchorX;
+                        _initialAnchorY = widget.element.anchorY;
+                      },
+                      onPanUpdate: (details) {
+                        if (_dragStartPos == null) return;
+                        final dx =
+                            details.globalPosition.dx - _dragStartPos!.dx;
+                        final dy =
+                            details.globalPosition.dy - _dragStartPos!.dy;
+                        widget.onUpdate(_copyElementAnchors(
+                          (_initialAnchorX + dx / math.max(w, 1)).clamp(0.0, 1.0),
+                          (_initialAnchorY + dy / math.max(h, 1)).clamp(0.0, 1.0),
+                        ));
+                      },
+                      onPanEnd: (_) => _dragStartPos = null,
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CustomPaint(
+                          painter: _AnchorCrosshairPainter(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
                 // Top Rotation Handle Knob
                 Positioned(
                   top: pad - 35,
@@ -256,8 +307,8 @@ class _ElementWidgetState extends State<ElementWidget> {
                         final RenderBox? renderBox =
                             context.findRenderObject() as RenderBox?;
                         if (renderBox != null) {
-                          _rotationCenter =
-                              renderBox.localToGlobal(Offset(pad + w / 2, pad + h / 2));
+                          _rotationCenter = renderBox.localToGlobal(
+                              Offset(anchorLeft, anchorTop));
                           _startRotationAngle = math.atan2(
                             _dragStartPos!.dy - _rotationCenter!.dy,
                             _dragStartPos!.dx - _rotationCenter!.dx,
@@ -547,6 +598,29 @@ class _ElementWidgetState extends State<ElementWidget> {
     }
     return const SizedBox.shrink();
   }
+}
+
+class _AnchorCrosshairPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final paint = Paint()
+      ..color = Colors.orangeAccent
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(center, 6, paint);
+    canvas.drawLine(Offset(center.dx - 10, center.dy),
+        Offset(center.dx - 4, center.dy), paint);
+    canvas.drawLine(Offset(center.dx + 4, center.dy),
+        Offset(center.dx + 10, center.dy), paint);
+    canvas.drawLine(Offset(center.dx, center.dy - 10),
+        Offset(center.dx, center.dy - 4), paint);
+    canvas.drawLine(Offset(center.dx, center.dy + 4),
+        Offset(center.dx, center.dy + 10), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _EditableTextContent extends StatefulWidget {

@@ -16,6 +16,11 @@ class Element {
   final double strokeWidth;
   final List<double> boundingBox;
 
+  /// Rotation pivot inside the bounding box, in relative 0..1 coordinates
+  /// (0.5/0.5 = center).
+  final double anchorX;
+  final double anchorY;
+
   Element({
     required this.id,
     required this.type,
@@ -26,6 +31,8 @@ class Element {
     this.strokeColorHex,
     this.strokeWidth = 0.0,
     this.boundingBox = const [50, 50, 200, 50],
+    this.anchorX = 0.5,
+    this.anchorY = 0.5,
   });
 
   Map<String, dynamic> toJson() {
@@ -39,6 +46,8 @@ class Element {
       'strokeColorHex': strokeColorHex,
       'strokeWidth': strokeWidth,
       'boundingBox': boundingBox,
+      'anchorX': anchorX,
+      'anchorY': anchorY,
     };
   }
 

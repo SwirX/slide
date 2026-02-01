@@ -14,6 +14,8 @@ class GroupElement extends Element {
     super.fillColorHex = '#2196F3',
     super.strokeColorHex,
     super.strokeWidth = 0.0,
+    super.anchorX = 0.5,
+    super.anchorY = 0.5,
   }) : super(type: ElementType.group);
 
   @override
@@ -29,6 +31,8 @@ class GroupElement extends Element {
       'fillColorHex': fillColorHex,
       'strokeColorHex': strokeColorHex,
       'strokeWidth': strokeWidth,
+      'anchorX': anchorX,
+      'anchorY': anchorY,
     };
   }
 
@@ -41,6 +45,8 @@ class GroupElement extends Element {
     String? fillColorHex,
     String? strokeColorHex,
     double? strokeWidth,
+    double? anchorX,
+    double? anchorY,
   }) {
     return GroupElement(
       id: id,
@@ -52,6 +58,8 @@ class GroupElement extends Element {
       fillColorHex: fillColorHex ?? this.fillColorHex,
       strokeColorHex: strokeColorHex ?? this.strokeColorHex,
       strokeWidth: strokeWidth ?? this.strokeWidth,
+      anchorX: anchorX ?? this.anchorX,
+      anchorY: anchorY ?? this.anchorY,
     );
   }
 
@@ -68,6 +76,8 @@ class GroupElement extends Element {
       fillColorHex: json['fillColorHex'] ?? '#2196F3',
       strokeColorHex: json['strokeColorHex'],
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
+      anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
+      anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
     );
   }
 

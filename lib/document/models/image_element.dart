@@ -18,6 +18,8 @@ class ImageElement extends Element {
     super.fillColorHex = '#2196F3',
     super.strokeColorHex,
     super.strokeWidth = 0.0,
+    super.anchorX = 0.5,
+    super.anchorY = 0.5,
   }) : super(type: ElementType.image);
 
   @override
@@ -28,6 +30,8 @@ class ImageElement extends Element {
       'imageUrl': imageUrl,
       'imageSource': imageSource.name,
       'boundingBox': boundingBox,
+      'anchorX': anchorX,
+      'anchorY': anchorY,
       'rotation': rotation,
       'cornerRadius': cornerRadius,
       'opacity': opacity,
@@ -47,6 +51,8 @@ class ImageElement extends Element {
     String? fillColorHex,
     String? strokeColorHex,
     double? strokeWidth,
+    double? anchorX,
+    double? anchorY,
   }) {
     return ImageElement(
       id: id,
@@ -59,6 +65,8 @@ class ImageElement extends Element {
       fillColorHex: fillColorHex ?? this.fillColorHex,
       strokeColorHex: strokeColorHex ?? this.strokeColorHex,
       strokeWidth: strokeWidth ?? this.strokeWidth,
+      anchorX: anchorX ?? this.anchorX,
+      anchorY: anchorY ?? this.anchorY,
     );
   }
 
@@ -78,6 +86,8 @@ class ImageElement extends Element {
       fillColorHex: json['fillColorHex'] ?? '#2196F3',
       strokeColorHex: json['strokeColorHex'],
       strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 0.0,
+      anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
+      anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
     );
   }
 }
