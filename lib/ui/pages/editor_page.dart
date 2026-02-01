@@ -727,19 +727,6 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
-  Future<void> _deleteFile() async {
-    final deleted = await _documentStorage.deleteFile(_filePath);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            deleted ? 'File deleted successfully!' : 'File does not exist.',
-          ),
-        ),
-      );
-    }
-  }
-
   Widget _buildSlidePreviewCard(Slide slide, int index) {
     final isSelected = slide == _currentSlide;
 
@@ -1171,19 +1158,38 @@ class _EditorPageState extends State<EditorPage> {
         onKeyEvent: _handleCanvasKeyEvent,
         child: Scaffold(
           backgroundColor: const Color(0xFF131316),
-          appBar: AppBar(
-            backgroundColor: Colors.grey[900],
-            elevation: 0,
-            titleSpacing: 16,
-            title: Row(
-              children: [
-                Text(
-                  _presentation?.title ?? 'Presentation',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(width: 16),
-                const VerticalDivider(width: 16, thickness: 1, indent: 12, endIndent: 12),
-                
+          body: Column(
+            children: [
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1C1C21),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 150),
+                        child: Text(
+                          _presentation?.title ?? 'Presentation',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
                 IconButton(
                   tooltip: 'Select Tool',
                   icon: Icon(Icons.near_me,
@@ -1286,8 +1292,7 @@ class _EditorPageState extends State<EditorPage> {
                   onPressed: _history.canRedo ? _redoLastChange : null,
                 ),
 
-                const Spacer(),
-
+                      const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
                 IconButton(
                   tooltip: 'Present (full screen)',
                   icon: const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.greenAccent),
@@ -1317,16 +1322,14 @@ class _EditorPageState extends State<EditorPage> {
                     }
                   },
                 ),
-                IconButton(
-                  tooltip: 'Delete File',
-                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
-                  onPressed: _deleteFile,
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-          body: Row(
+              ),
+              Expanded(
+                child: Row(
             mainAxisAlignment: MainAxisAlignment.start,
+
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Left Sidebar - Slides Preview List (Animated Collapsible)
@@ -1334,7 +1337,7 @@ class _EditorPageState extends State<EditorPage> {
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
                 width: _isSlidesOpen ? 184.0 : 44.0,
-                margin: const EdgeInsets.fromLTRB(10, 66, 0, 10),
+                margin: const EdgeInsets.fromLTRB(10, 8, 0, 10),
                 decoration: BoxDecoration(
                   color: const Color(0xFF1C1C21),
                   borderRadius: BorderRadius.circular(14),
@@ -1427,7 +1430,7 @@ class _EditorPageState extends State<EditorPage> {
                       onTap: _deselectAllElements,
                       child: Container(
                         color: Colors.transparent,
-                        padding: const EdgeInsets.fromLTRB(20, 62, 20, 20),
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                         child: InteractiveViewer(
                           transformationController: _zoomController,
                           minScale: ZoomHud.minScale,
@@ -1553,7 +1556,7 @@ class _EditorPageState extends State<EditorPage> {
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
                 width: _isPropertiesOpen ? 264.0 : 44.0,
-                margin: const EdgeInsets.fromLTRB(0, 66, 10, 10),
+                margin: const EdgeInsets.fromLTRB(0, 8, 10, 10),
                 decoration: BoxDecoration(
                   color: const Color(0xFF1C1C21),
                   borderRadius: BorderRadius.circular(14),
@@ -1666,12 +1669,15 @@ class _EditorPageState extends State<EditorPage> {
                                 ),
                               ],
                             ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+                     ),
+                   ),
+                 ),
+               ),
+             ],
+           ),
+         ),
+       ],
+     ),
         ),
       ),
     );
