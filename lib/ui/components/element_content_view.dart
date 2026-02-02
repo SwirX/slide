@@ -62,6 +62,8 @@ class ElementContentView extends StatelessWidget {
               element.strokeColorHex != null ? parseHexColor(element.strokeColorHex!) : null,
           strokeWidth: element.strokeWidth,
           cornerRadius: element.cornerRadius,
+          flipX: element.boundingBox[2] < 0,
+          flipY: element.boundingBox[3] < 0,
         ),
       );
     }

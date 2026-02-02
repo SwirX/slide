@@ -13,12 +13,20 @@ class ShapePainter extends CustomPainter {
   final double strokeWidth;
   final double cornerRadius;
 
+  /// Open shapes (line, arrow) keep the drag direction in the sign of the
+  /// bounding box extents; these mirror the geometry so the drawn line runs
+  /// from where the stroke started to where it ended.
+  final bool flipX;
+  final bool flipY;
+
   ShapePainter({
     required this.shapeType,
     required this.fillColor,
     this.strokeColor,
     this.strokeWidth = 2.0,
     this.cornerRadius = 0.0,
+    this.flipX = false,
+    this.flipY = false,
   });
 
   @override
@@ -72,8 +80,8 @@ class ShapePainter extends CustomPainter {
 
   Path _linePath(Size size, {required bool withHead}) {
     final Path path = Path();
-    final Offset start = Offset(0, size.height);
-    final Offset end = Offset(size.width, 0);
+    final Offset start = Offset(flipX ? size.width : 0, flipY ? 0 : size.height);
+    final Offset end = Offset(flipX ? 0 : size.width, flipY ? size.height : 0);
     final double span = (end - start).distance;
     if (span == 0) return path;
     final Offset direction = (end - start) / span;
@@ -106,6 +114,8 @@ class ShapePainter extends CustomPainter {
         oldDelegate.fillColor != fillColor ||
         oldDelegate.strokeColor != strokeColor ||
         oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.cornerRadius != cornerRadius;
+        oldDelegate.cornerRadius != cornerRadius ||
+        oldDelegate.flipX != flipX ||
+        oldDelegate.flipY != flipY;
   }
 }
