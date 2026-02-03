@@ -132,6 +132,45 @@ class _ElementWidgetState extends State<ElementWidget> {
     );
   }
 
+  /// Single-axis resize grip placed on the middle of each side.
+  Widget _buildEdgeHandle({
+    required bool horizontal,
+    required Function(DragUpdateDetails) onPanUpdate,
+    required double x,
+    required double y,
+    required double w,
+    required double h,
+  }) {
+    return MouseRegion(
+      cursor: horizontal
+          ? SystemMouseCursors.resizeLeftRight
+          : SystemMouseCursors.resizeUpDown,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) {
+          _dragStartPos = details.globalPosition;
+          _initialX = x;
+          _initialY = y;
+          _initialW = w;
+          _initialH = h;
+        },
+        onPanUpdate: onPanUpdate,
+        onPanEnd: (_) => _dragStartPos = null,
+        child: Center(
+          child: Container(
+            width: horizontal ? 5 : 22,
+            height: horizontal ? 22 : 5,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(3),
+              border: Border.all(color: Colors.blueAccent, width: 1.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCornerRadiusHandle({
     required double w,
     required double h,
@@ -357,43 +396,45 @@ class _ElementWidgetState extends State<ElementWidget> {
                 ),
 
                 // Inner Corner Radius Handles (4 Corners)
-                Positioned(
-                  left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
-                  top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
-                  child: _buildCornerRadiusHandle(
-                    w: w,
-                    h: h,
-                    calculateDelta: (dx, dy) => (dx + dy) / 2.0,
+                if (widget.element is! TextElement) ...[
+                  Positioned(
+                    left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                    top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                    child: _buildCornerRadiusHandle(
+                      w: w,
+                      h: h,
+                      calculateDelta: (dx, dy) => (dx + dy) / 2.0,
+                    ),
                   ),
-                ),
-                Positioned(
-                  left: pad + w - math.max(12.0, widget.element.cornerRadius) - 10,
-                  top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
-                  child: _buildCornerRadiusHandle(
-                    w: w,
-                    h: h,
-                    calculateDelta: (dx, dy) => (-dx + dy) / 2.0,
+                  Positioned(
+                    left: pad + w - math.max(12.0, widget.element.cornerRadius) - 10,
+                    top: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                    child: _buildCornerRadiusHandle(
+                      w: w,
+                      h: h,
+                      calculateDelta: (dx, dy) => (-dx + dy) / 2.0,
+                    ),
                   ),
-                ),
-                Positioned(
-                  left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
-                  top: pad + h - math.max(12.0, widget.element.cornerRadius) - 10,
-                  child: _buildCornerRadiusHandle(
-                    w: w,
-                    h: h,
-                    calculateDelta: (dx, dy) => (dx - dy) / 2.0,
+                  Positioned(
+                    left: pad + math.max(12.0, widget.element.cornerRadius) - 10,
+                    top: pad + h - math.max(12.0, widget.element.cornerRadius) - 10,
+                    child: _buildCornerRadiusHandle(
+                      w: w,
+                      h: h,
+                      calculateDelta: (dx, dy) => (dx - dy) / 2.0,
+                    ),
                   ),
-                ),
-                Positioned(
-                  left: pad + w - math.max(12.0, widget.element.cornerRadius) - 10,
-                  top: pad + h - math.max(12.0, widget.element.cornerRadius) - 10,
-                  child: _buildCornerRadiusHandle(
-                    w: w,
-                    h: h,
-                    calculateDelta: (dx, dy) => (-dx - dy) / 2.0,
+                  Positioned(
+                    left: pad + w - math.max(12.0, widget.element.cornerRadius) - 10,
+                    top: pad + h - math.max(12.0, widget.element.cornerRadius) - 10,
+                    child: _buildCornerRadiusHandle(
+                      w: w,
+                      h: h,
+                      calculateDelta: (dx, dy) => (-dx - dy) / 2.0,
+                    ),
                   ),
-                ),
 
+                ],
                 // Corner Resize Handles
                 // Top-Left
                 Positioned(
@@ -489,6 +530,78 @@ class _ElementWidgetState extends State<ElementWidget> {
                     h: h,
                   ),
                 ),
+
+                 // Edge Resize Grips: single-axis sizing from any side
+                 // Left
+                 Positioned(
+                   left: pad - 2,
+                   top: pad + h / 2 - 11,
+                   child: _buildEdgeHandle(
+                     horizontal: true,
+                     onPanUpdate: (details) {
+                       final dx = details.globalPosition.dx - _dragStartPos!.dx;
+                       final newW = (_initialW - dx).clamp(20.0, 4000.0);
+                       final newX = _initialX + (_initialW - newW);
+                       widget.onUpdate(_copyElementBox([newX, _initialY, newW, _initialH]));
+                     },
+                     x: x,
+                     y: y,
+                     w: w,
+                     h: h,
+                   ),
+                 ),
+                 // Right
+                 Positioned(
+                   left: pad + w - 3,
+                   top: pad + h / 2 - 11,
+                   child: _buildEdgeHandle(
+                     horizontal: true,
+                     onPanUpdate: (details) {
+                       final dx = details.globalPosition.dx - _dragStartPos!.dx;
+                       final newW = (_initialW + dx).clamp(20.0, 4000.0);
+                       widget.onUpdate(_copyElementBox([_initialX, _initialY, newW, _initialH]));
+                     },
+                     x: x,
+                     y: y,
+                     w: w,
+                     h: h,
+                   ),
+                 ),
+                 // Top
+                 Positioned(
+                   left: pad + w / 2 - 11,
+                   top: pad - 2,
+                   child: _buildEdgeHandle(
+                     horizontal: false,
+                     onPanUpdate: (details) {
+                       final dy = details.globalPosition.dy - _dragStartPos!.dy;
+                       final newH = (_initialH - dy).clamp(20.0, 4000.0);
+                       final newY = _initialY + (_initialH - newH);
+                       widget.onUpdate(_copyElementBox([_initialX, newY, _initialW, newH]));
+                     },
+                     x: x,
+                     y: y,
+                     w: w,
+                     h: h,
+                   ),
+                 ),
+                 // Bottom
+                 Positioned(
+                   left: pad + w / 2 - 11,
+                   top: pad + h - 3,
+                   child: _buildEdgeHandle(
+                     horizontal: false,
+                     onPanUpdate: (details) {
+                       final dy = details.globalPosition.dy - _dragStartPos!.dy;
+                       final newH = (_initialH + dy).clamp(20.0, 4000.0);
+                       widget.onUpdate(_copyElementBox([_initialX, _initialY, _initialW, newH]));
+                     },
+                     x: x,
+                     y: y,
+                     w: w,
+                     h: h,
+                   ),
+                 ),
               ],
             ],
           ),
