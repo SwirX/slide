@@ -573,6 +573,8 @@ class _ElementWidgetState extends State<ElementWidget> {
               : null,
           strokeWidth: element.strokeWidth,
           cornerRadius: element.cornerRadius,
+          flipX: element.boundingBox[2] < 0,
+          flipY: element.boundingBox[3] < 0,
         ),
       );
     } else if (element is PenElement) {

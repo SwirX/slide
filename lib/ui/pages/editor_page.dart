@@ -906,10 +906,7 @@ class _EditorPageState extends State<EditorPage> {
       _selectedElementIds.add(newElement.id);
     }, coalesceKey: 'add-element');
     _scheduleSlidePreviewCapture();
-    setState(() {
-      _activeTool = CanvasTool.select;
-      _resetCreationState();
-    });
+    setState(_resetCreationState);
   }
 
   PenElement? _buildPenElement() {
@@ -944,25 +941,63 @@ class _EditorPageState extends State<EditorPage> {
     _penPoints.clear();
   }
 
+  /// Live feedback while a drag-creation is in progress. Must NOT use
+  /// Positioned: it sits inside a GestureDetector, not directly in the Stack.
   Widget _buildCreationPreview() {
     final start = _creationStart;
     final current = _creationCurrent;
-    if (start == null || current == null) {
+    if (start == null || current == null || !_activeTool.isCreationTool) {
       return const SizedBox.expand();
     }
-    if (_activeTool == CanvasTool.pen && _penPoints.length >= 4) {
+
+    if (_activeTool == CanvasTool.pen) {
       return SizedBox.expand(
         child: CustomPaint(painter: _PenPreviewPainter(points: _penPoints)),
       );
     }
-    if (_activeTool == CanvasTool.pen) return const SizedBox.expand();
-    final rect = Rect.fromPoints(start, current);
-    return Positioned(
-      left: rect.left,
-      top: rect.top,
-      width: rect.width.abs(),
-      height: rect.height.abs(),
-      child: CustomPaint(painter: DashedRectPainter(color: Colors.blueAccent)),
+
+    // Signed extents preserve drag direction for open shapes.
+    final double w =
+        _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow
+            ? current.dx - start.dx
+            : math.max((current.dx - start.dx).abs(), 20.0);
+    final double h =
+        _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow
+            ? current.dy - start.dy
+            : math.max((current.dy - start.dy).abs(), 20.0);
+    final left = math.min(start.dx, start.dx + w);
+    final top = math.min(start.dy, start.dy + h);
+
+    final bool isOpen =
+        _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
+
+    return Container(
+      margin: EdgeInsets.only(left: left, top: top),
+      width: w.abs().clamp(1.0, double.infinity),
+      height: h.abs().clamp(1.0, double.infinity),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: ShapePainter(
+                shapeType: _activeTool.name,
+                fillColor: Colors.blueAccent.withValues(alpha: 0.25),
+                strokeColor: Colors.blueAccent,
+                strokeWidth: isOpen ? 2 : 0,
+                cornerRadius: 2,
+                flipX: w < 0,
+                flipY: h < 0,
+              ),
+            ),
+          ),
+          if (!isOpen)
+            Positioned.fill(
+              child: CustomPaint(
+                painter: DashedRectPainter(color: Colors.blueAccent),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
