@@ -31,9 +31,27 @@ class ShapePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Path path = _buildGeometryPath(size);
     final bool isOpenShape =
         shapeType.toLowerCase() == 'line' || shapeType.toLowerCase() == 'arrow';
+    final Color? effectiveStroke =
+        strokeColor ?? (isOpenShape ? fillColor : null);
+
+    // Closed shapes inset their geometry by half the stroke width so the
+    // outline stays fully inside the element bounds even when thick.
+    final double inset =
+        (!isOpenShape && effectiveStroke != null && strokeWidth > 0)
+            ? strokeWidth / 2
+            : 0.0;
+    final Size inner = Size(
+      math.max(size.width - inset * 2, 1),
+      math.max(size.height - inset * 2, 1),
+    );
+    if (inset > 0) {
+      canvas.save();
+      canvas.translate(inset, inset);
+    }
+
+    final Path path = _buildGeometryPath(inner);
 
     if (!isOpenShape) {
       canvas.drawPath(
@@ -44,8 +62,6 @@ class ShapePainter extends CustomPainter {
       );
     }
 
-    final Color? effectiveStroke =
-        strokeColor ?? (isOpenShape ? fillColor : null);
     if (effectiveStroke != null && strokeWidth > 0) {
       canvas.drawPath(
         path,
@@ -56,6 +72,8 @@ class ShapePainter extends CustomPainter {
           ..style = PaintingStyle.stroke,
       );
     }
+
+    if (inset > 0) canvas.restore();
   }
 
   Path _buildGeometryPath(Size size) {
