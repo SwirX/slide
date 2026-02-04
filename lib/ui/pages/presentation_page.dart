@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:slide/document/models/presentation.dart';
+import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/slide.dart';
 import 'package:slide/ui/components/element_content_view.dart';
 import 'package:window_manager/window_manager.dart';
@@ -115,7 +116,7 @@ class _PresentationPageState extends State<PresentationPage> {
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
                       child: Container(
-                        color: Colors.white,
+                        color: parseHexColor(slide.backgroundColorHex),
                         child: Stack(
                           children: [
                             for (final element in slide.elements)

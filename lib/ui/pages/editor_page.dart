@@ -1730,10 +1730,15 @@ class _EditorPageState extends State<EditorPage> {
                               },
                               onDeleteSelected: _deleteSelectedElements,
                               onSlideBackgroundChanged: (hex) {
-                                final slide = _currentSlide;
-                                if (slide == null) return;
+                                final presentation = _presentation;
+                                if (presentation == null) return;
                                 _mutate(
-                                  () => slide.backgroundColorHex = hex,
+                                  () => {
+                                    for (final slide
+                                        in presentation.slides) {
+                                      slide.backgroundColorHex = hex,
+                                    },
+                                  },
                                   coalesceKey: 'slide-bg',
                                 );
                                 _scheduleSlidePreviewCapture();
