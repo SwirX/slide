@@ -1733,11 +1733,11 @@ class _EditorPageState extends State<EditorPage> {
                                 final presentation = _presentation;
                                 if (presentation == null) return;
                                 _mutate(
-                                  () => {
+                                  () {
                                     for (final slide
                                         in presentation.slides) {
-                                      slide.backgroundColorHex = hex,
-                                    },
+                                      slide.backgroundColorHex = hex;
+                                    }
                                   },
                                   coalesceKey: 'slide-bg',
                                 );
