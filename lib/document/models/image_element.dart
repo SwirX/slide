@@ -1,7 +1,7 @@
 import 'package:slide/core/constants/enums.dart';
 import 'package:slide/document/models/element.dart';
 
-enum ImageSource { placeholder, network, file }
+enum ImageSource { network, file }
 
 class ImageElement extends Element {
   final String imageUrl;
@@ -10,7 +10,7 @@ class ImageElement extends Element {
   ImageElement({
     required super.id,
     this.imageUrl = '',
-    this.imageSource = ImageSource.placeholder,
+    this.imageSource = ImageSource.network,
     super.boundingBox = const [50, 50, 200, 50],
     super.rotation = 0,
     super.cornerRadius = 0,
@@ -80,8 +80,9 @@ class ImageElement extends Element {
       imageUrl: json['imageUrl'] ?? '',
       imageSource: switch (json['imageSource']) {
         'file' => ImageSource.file,
-        'network' => ImageSource.network,
-        _ => ImageSource.placeholder,
+        // Legacy saves may carry a placeholder marker; an empty URL renders
+        // the placeholder anyway.
+        _ => ImageSource.network,
       },
       boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,

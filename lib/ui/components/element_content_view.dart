@@ -43,13 +43,13 @@ class ElementContentView extends StatelessWidget {
       );
     }
     if (element is ImageElement) {
+      // Empty URL means the frame has no image yet: render the stand-in.
+      if (element.imageUrl.isEmpty) return _ImagePlaceholder();
       switch (element.imageSource) {
         case ImageSource.file:
           return Image.file(File(element.imageUrl), fit: BoxFit.fill);
         case ImageSource.network:
           return Image.network(element.imageUrl, fit: BoxFit.fill);
-        case ImageSource.placeholder:
-          return _ImagePlaceholder();
       }
     }
     if (element is ShapeElement) {

@@ -659,6 +659,8 @@ class _ElementWidgetState extends State<ElementWidget> {
         },
       );
     } else if (element is ImageElement) {
+      // Empty URL means the frame has no image yet: render the stand-in.
+      if (element.imageUrl.isEmpty) return const ImagePlaceholderView();
       switch (element.imageSource) {
         case ImageSource.file:
           return Image.file(
@@ -672,8 +674,6 @@ class _ElementWidgetState extends State<ElementWidget> {
             fit: BoxFit.fill,
             errorBuilder: _brokenImagePlaceholder,
           );
-        case ImageSource.placeholder:
-          return const ImagePlaceholderView();
       }
     } else if (element is ShapeElement) {
       return CustomPaint(
