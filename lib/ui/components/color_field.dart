@@ -31,13 +31,15 @@ class ColorField extends StatelessWidget {
               contentPadding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
               content: SizedBox(
                 width: 300,
-                height: 380,
+                height: 430,
+                child: SingleChildScrollView(
                 child: ColorPicker(
                   color: current,
                   onColorChanged: (Color newColor) {
                     onChanged(colorToHex(newColor));
                     setDialogState(() {});
                   },
+                  wheelDiameter: 210,
                   pickersEnabled: const <ColorPickerType, bool>{
                     ColorPickerType.primary: false,
                     ColorPickerType.accent: false,
@@ -69,6 +71,7 @@ class ColorField extends StatelessWidget {
                         ),
                     ],
                   ),
+                ),
                 ),
               ),
               actions: [
