@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
+import 'package:slide/core/config/app_shortcuts.dart';
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -1080,24 +1081,23 @@ class _EditorPageState extends State<EditorPage> {
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyG, control: true): _groupSelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyG, meta: true): _groupSelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyG, control: true, shift: true): _ungroupSelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyG, meta: true, shift: true): _ungroupSelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _savePresentation,
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undoLastChange,
-        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): _undoLastChange,
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true): _redoLastChange,
-        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true): _redoLastChange,
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redoLastChange,
-        const SingleActivator(LogicalKeyboardKey.keyY, meta: true): _redoLastChange,
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _savePresentation,
-        const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicateSelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyD, meta: true): _duplicateSelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyC, control: true): _copySelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyC, meta: true): _copySelectedElements,
-        const SingleActivator(LogicalKeyboardKey.keyV, control: true): _pasteElements,
-        const SingleActivator(LogicalKeyboardKey.keyV, meta: true): _pasteElements,
+        for (final action in ['group'])
+          for (final a in AppShortcuts.activators(action)) a: _groupSelectedElements,
+        for (final a in AppShortcuts.activators('ungroup', shift: true))
+          a: _ungroupSelectedElements,
+        for (final a in AppShortcuts.activators('save')) a: _savePresentation,
+        for (final a in AppShortcuts.activators('undo')) a: _undoLastChange,
+        for (final a in [
+          ...AppShortcuts.activators('redo'),
+          SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true),
+          SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true),
+        ])
+          a: _redoLastChange,
+        for (final a in AppShortcuts.activators('duplicate'))
+          a: _duplicateSelectedElements,
+        for (final a in AppShortcuts.activators('copy')) a: _copySelectedElements,
+        for (final a in AppShortcuts.activators('paste')) a: _pasteElements,
+        for (final a in AppShortcuts.activators('present')) a: _startPresentation,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _nudgeSelected(-1, 0),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => _nudgeSelected(1, 0),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => _nudgeSelected(0, -1),
@@ -1107,7 +1107,7 @@ class _EditorPageState extends State<EditorPage> {
         const SingleActivator(LogicalKeyboardKey.arrowUp, shift: true): () => _nudgeSelected(0, -10),
         const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true): () => _nudgeSelected(0, 10),
       },
-      child: Focus(
+            child: Focus(
         autofocus: true,
         focusNode: _canvasFocusNode,
         onKeyEvent: _handleCanvasKeyEvent,
@@ -1154,14 +1154,14 @@ class _EditorPageState extends State<EditorPage> {
                   onPressed: () => setState(() => _activeTool = CanvasTool.select),
                 ),
                 IconButton(
-                  tooltip: 'Text Tool — drag on canvas to place',
+                  tooltip: "${AppShortcuts.hint('textTool', 'Text Tool')}: drag on canvas to place",
                   icon: Icon(Icons.title,
                       size: 20,
                       color: _activeTool == CanvasTool.text ? Colors.blueAccent : null),
                   onPressed: () => setState(() => _activeTool = CanvasTool.text),
                 ),
                 IconButton(
-                  tooltip: 'Pen Tool — draw freehand',
+                  tooltip: "${AppShortcuts.hint('penTool', 'Pen Tool')}: draw freehand",
                   icon: Icon(Icons.edit,
                       size: 20,
                       color: _activeTool == CanvasTool.pen ? Colors.blueAccent : null),
@@ -1213,7 +1213,7 @@ class _EditorPageState extends State<EditorPage> {
                   ],
                 ),
                 PopupMenuButton<String>(
-                  tooltip: 'Shape Tools — pick one, then drag on canvas',
+                  tooltip: "${AppShortcuts.hint('shapeTool', 'Shape Tool')}: pick one, then drag on canvas",
                   icon: Icon(Icons.rectangle_outlined,
                       size: 20,
                       color: _activeTool != CanvasTool.select &&
@@ -1267,24 +1267,24 @@ class _EditorPageState extends State<EditorPage> {
                   onPressed: () => setState(() => _isLayersOpen = !_isLayersOpen),
                 ),
                 IconButton(
-                  tooltip: 'Undo (Ctrl+Z)',
+                  tooltip: AppShortcuts.hint('undo', 'Undo'),
                   icon: const Icon(Icons.undo, size: 20),
                   onPressed: _history.canUndo ? _undoLastChange : null,
                 ),
                 IconButton(
-                  tooltip: 'Redo (Ctrl+Shift+Z)',
+                  tooltip: AppShortcuts.hint('redo', 'Redo'),
                   icon: const Icon(Icons.redo, size: 20),
                   onPressed: _history.canRedo ? _redoLastChange : null,
                 ),
 
                       const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
                 IconButton(
-                  tooltip: 'Present (full screen)',
+                  tooltip: AppShortcuts.hint('present', 'Present full screen'),
                   icon: const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.greenAccent),
                   onPressed: _startPresentation,
                 ),
                 IconButton(
-                  tooltip: 'Save (Ctrl+S)',
+                  tooltip: AppShortcuts.hint('save', 'Save'),
                   icon: const Icon(Icons.save_outlined, size: 20),
                   onPressed: _savePresentation,
                 ),
