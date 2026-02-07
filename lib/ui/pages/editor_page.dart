@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -59,6 +60,24 @@ class _EditorPageState extends State<EditorPage> {
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
   final TransformationController _zoomController = TransformationController();
+  int? _middleMousePanId;
+  Offset? _middleMousePanLast;
+
+  void _maybeStartMiddleMousePan(PointerDownEvent event) {
+    if (event.buttons == kMiddleMouseButton) {
+      _middleMousePanId = event.pointer;
+      _middleMousePanLast = event.position;
+    }
+  }
+
+  void _updateMiddleMousePan(PointerMoveEvent event) {
+    if (_middleMousePanId != event.pointer || _middleMousePanLast == null) return;
+    final delta = event.position - _middleMousePanLast!;
+    _middleMousePanLast = event.position;
+    final current = _zoomController.value;
+    _zoomController.value = current.clone()
+      ..translateByDouble(delta.dx, delta.dy, 0, 1);
+  }
   CanvasColorSampler? _activeColorSampler;
   String? _colorPickElementId;
   bool _colorPickIsStroke = false;
@@ -995,7 +1014,7 @@ class _EditorPageState extends State<EditorPage> {
               child: CustomPaint(
                 painter: DashedRectPainter(color: Colors.blueAccent),
               ),
-            ),
+                                ),
         ],
       ),
     );
@@ -1513,13 +1532,27 @@ class _EditorPageState extends State<EditorPage> {
                       child: Container(
                         color: Colors.transparent,
                         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                        child: InteractiveViewer(
+                        child: Listener(
+                          onPointerDown: _maybeStartMiddleMousePan,
+                          onPointerMove: _updateMiddleMousePan,
+                          onPointerUp: (_) => _middleMousePanId = null,
+                          onPointerCancel: (_) => _middleMousePanId = null,
+                          child: InteractiveViewer(
                           transformationController: _zoomController,
                           minScale: ZoomHud.minScale,
                           maxScale: ZoomHud.maxScale,
-                          panEnabled: true,
-                          child: Center(
-                            child: AspectRatio(
+                          panEnabled: false,
+                          constrained: false,
+                          alignment: Alignment.topLeft,
+                          clipBehavior: Clip.none,
+                          child: SizedBox(
+                            width: 1600,
+                            height: 900,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Center(
+                                child: AspectRatio(
                               aspectRatio: 16 / 9,
                               child: Container(
                                 decoration: BoxDecoration(
@@ -1603,12 +1636,13 @@ class _EditorPageState extends State<EditorPage> {
                                ),
                              ),
                            ),
-                         ),
+                         ],
                        ),
-
-                       // Figma-style context toolbar for multi-selection alignment.
-                    ),
-
+                     ),
+                   ),
+                 ),
+               ),
+             ),
                     // Figma-style context toolbar for multi-selection alignment.
                     Positioned(
                       left: 0,
