@@ -53,6 +53,50 @@ class App extends StatelessWidget {
                 letterSpacing: 0.2,
               ),
             ),
+        // Rounded, borderless surfaces everywhere: popups, dialogs,
+        // snackbars and tooltips share the same soft language.
+        popupMenuTheme: PopupMenuThemeData(
+          color: const Color(0xFF232327),
+          surfaceTintColor: Colors.transparent,
+          elevation: 10,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+          ),
+          textStyle: const TextStyle(fontSize: 13, color: Colors.white),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: const Color(0xFF232327),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF2A2A2E),
+          contentTextStyle:
+              const TextStyle(fontSize: 13, color: Colors.white),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        tooltipTheme: TooltipThemeData(
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F0F12),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          ),
+          textStyle: const TextStyle(
+              fontSize: 11,
+              height: 1.25,
+              color: Colors.white70,
+              fontFamily: AppTypography.defaultFamily),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          margin: const EdgeInsets.all(4),
+          preferBelow: true,
+          waitDuration: const Duration(milliseconds: 400),
+        ),
       ),
       routes: routes,
     );
