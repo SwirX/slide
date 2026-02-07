@@ -411,7 +411,7 @@ class _PropertyInspectorState extends State<PropertyInspector> {
 
   Widget _anchorBadge(Element element) {
     return Tooltip(
-      message: 'Anchor ${(element.anchorX * 100).round()}% / ${(element.anchorY * 100).round()}% — drag the crosshair on canvas to move it',
+      message: 'Anchor ${(element.anchorX * 100).round()}% / ${(element.anchorY * 100).round()}%, drag the crosshair on canvas to move it',
       waitDuration: const Duration(milliseconds: 300),
       child: Icon(Icons.control_camera, size: 14, color: Colors.orangeAccent),
     );
