@@ -989,6 +989,8 @@ class _EditorPageState extends State<EditorPage> {
 
     final bool isOpen =
         _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
+    final bool isShape =
+        _activeTool != CanvasTool.text && _activeTool != CanvasTool.image;
 
     return Container(
       margin: EdgeInsets.only(left: left, top: top),
@@ -996,25 +998,27 @@ class _EditorPageState extends State<EditorPage> {
       height: h.abs().clamp(1.0, double.infinity),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: CustomPaint(
-              painter: ShapePainter(
-                shapeType: _activeTool.name,
-                fillColor: Colors.blueAccent.withValues(alpha: 0.25),
-                strokeColor: Colors.blueAccent,
-                strokeWidth: isOpen ? 2 : 0,
-                cornerRadius: 2,
-                flipX: w < 0,
-                flipY: h < 0,
-              ),
-            ),
-          ),
-          if (!isOpen)
+          if (isShape)
             Positioned.fill(
               child: CustomPaint(
-                painter: DashedRectPainter(color: Colors.blueAccent),
+                painter: ShapePainter(
+                  shapeType: _activeTool.name,
+                  fillColor: Colors.blueAccent.withValues(alpha: 0.25),
+                  strokeColor: Colors.blueAccent,
+                  strokeWidth: isOpen ? 2 : 0,
+                  cornerRadius: 2,
+                  flipX: w < 0,
+                  flipY: h < 0,
+                ),
               ),
-                                ),
+            ),
+          // Text and image frames show an empty outline only; shapes show
+          // their real geometry so users see exactly what will be created.
+          Positioned.fill(
+            child: CustomPaint(
+              painter: DashedRectPainter(color: Colors.blueAccent),
+            ),
+          ),
         ],
       ),
     );
