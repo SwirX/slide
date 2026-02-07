@@ -261,26 +261,22 @@ class _PropertyInspectorState extends State<PropertyInspector> {
       PropertyCard(
         icon: Icons.open_with,
         label: 'Position',
-        child: Row(
+        child: Column(
           children: [
-            Expanded(
-              child: ScrubField(
-                value: box[0],
-                min: -5000,
-                max: 10000,
-                onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [v, box[1], box[2], box[3]])),
-                suffix: 'X',
-              ),
+            ScrubField(
+              value: box[0],
+              min: -5000,
+              max: 10000,
+              onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [v, box[1], box[2], box[3]])),
+              suffix: 'X',
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ScrubField(
-                value: box[1],
-                min: -5000,
-                max: 10000,
-                onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [box[0], v, box[2], box[3]])),
-                suffix: 'Y',
-              ),
+            const SizedBox(height: 8),
+            ScrubField(
+              value: box[1],
+              min: -5000,
+              max: 10000,
+              onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [box[0], v, box[2], box[3]])),
+              suffix: 'Y',
             ),
           ],
         ),
@@ -288,26 +284,22 @@ class _PropertyInspectorState extends State<PropertyInspector> {
       PropertyCard(
         icon: Icons.photo_size_select_small,
         label: 'Size',
-        child: Row(
+        child: Column(
           children: [
-            Expanded(
-              child: ScrubField(
-                value: box[2],
-                min: 4,
-                max: 4000,
-                onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [box[0], box[1], v, box[3]])),
-                suffix: 'W',
-              ),
+            ScrubField(
+              value: box[2],
+              min: 4,
+              max: 4000,
+              onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [box[0], box[1], v, box[3]])),
+              suffix: 'W',
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ScrubField(
-                value: box[3],
-                min: 4,
-                max: 4000,
-                onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [box[0], box[1], box[2], v])),
-                suffix: 'H',
-              ),
+            const SizedBox(height: 8),
+            ScrubField(
+              value: box[3],
+              min: 4,
+              max: 4000,
+              onChanged: (v) => widget.onUpdate(_with(element, boundingBox: [box[0], box[1], box[2], v])),
+              suffix: 'H',
             ),
           ],
         ),

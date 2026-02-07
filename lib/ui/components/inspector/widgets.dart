@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:slide/core/services/cursor_warp_service.dart';
 
 /// Rounded container that groups one property: an identifying icon+label
 /// header above its control(s).
@@ -82,6 +83,7 @@ class ScrubField extends StatefulWidget {
 
 class _ScrubFieldState extends State<ScrubField> {
   bool _editing = false;
+  double? _lastPointerX;
   late TextEditingController _controller;
   late FocusNode _focusNode;
 
@@ -130,13 +132,43 @@ class _ScrubFieldState extends State<ScrubField> {
             cursor: SystemMouseCursors.resizeLeftRight,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: (_) => widget.onCommitStart?.call(),
+              onHorizontalDragStart: (_) {
+                widget.onCommitStart?.call();
+                _lastPointerX = null;
+              },
               onHorizontalDragUpdate: (details) {
+                final bounds = CursorWarpService.instance.screenSize;
+                double dx = details.delta.dx;
+
+                // A warp teleports the pointer across the screen, which the
+                // next event reports as a giant jump; swallow it.
+                if (_lastPointerX != null &&
+                    (details.globalPosition.dx - _lastPointerX!).abs() >
+                        (bounds?.width ?? 2000) / 2) {
+                  dx = 0;
+                }
+                _lastPointerX = details.globalPosition.dx;
+
+                // Wrap at either horizontal edge so long scrubs keep going.
+                if (bounds != null) {
+                  const edge = 2.0;
+                  if (details.globalPosition.dx <= edge) {
+                    CursorWarpService.instance
+                        .warpTo(bounds.width - 6, details.globalPosition.dy);
+                    _lastPointerX = bounds.width - 6;
+                  } else if (details.globalPosition.dx >=
+                      bounds.width - edge) {
+                    CursorWarpService.instance
+                        .warpTo(6, details.globalPosition.dy);
+                    _lastPointerX = 6;
+                  }
+                }
+
                 final fine =
                     HardwareKeyboard.instance.isShiftPressed ? 0.1 : 1.0;
-                final next = (widget.value +
-                        details.delta.dx * widget.pixelsPerUnit * fine)
-                    .clamp(widget.min, widget.max);
+                final next =
+                    (widget.value + dx * widget.pixelsPerUnit * fine)
+                        .clamp(widget.min, widget.max);
                 widget.onChanged(next);
               },
               child: Container(
