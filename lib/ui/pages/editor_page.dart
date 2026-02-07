@@ -58,6 +58,7 @@ class _EditorPageState extends State<EditorPage> {
   Offset? _dragStartGlobalPosition;
   bool _isSlidesOpen = true;
   bool _isLayersOpen = false;
+  bool _isEditingTitle = false;
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
   final TransformationController _zoomController = TransformationController();
@@ -796,6 +797,56 @@ class _EditorPageState extends State<EditorPage> {
     _selectedElementIds.remove(id);
   }
 
+  Widget _buildTitleEditor() {
+    return SizedBox(
+      width: 150,
+      height: 26,
+      child: TextField(
+        autofocus: true,
+        controller: TextEditingController(text: _presentation?.title ?? ''),
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: Colors.grey[850],
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(7),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(7),
+            borderSide: const BorderSide(color: Colors.blueAccent),
+          ),
+        ),
+        onSubmitted: (value) {
+          setState(() => _isEditingTitle = false);
+          final trimmed = value.trim();
+          if (trimmed.isNotEmpty && _presentation != null) {
+            setState(() => _presentation!.title = trimmed);
+          }
+        },
+      ),
+    );
+  }
+
+  Future<void> _openFromDisk() async {
+    if (_filePath.endsWith('.sldeck')) {
+      await _openDeckFile(_filePath);
+      return;
+    }
+    final loaded = await _documentStorage.load(File(_filePath));
+    if (!mounted || loaded == null) return;
+    setState(() {
+      _presentation = loaded;
+      if (_presentation!.slides.isNotEmpty) {
+        _currentSlide = _presentation!.slides.first;
+      }
+    });
+    _scheduleSlidePreviewCapture();
+  }
+
   Widget _buildAddSlideCard() {
     return InkWell(
       onTap: _addNewSlide,
@@ -1136,11 +1187,32 @@ class _EditorPageState extends State<EditorPage> {
                     children: [
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 150),
-                        child: Text(
-                          _presentation?.title ?? 'Presentation',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600),
+                        child: _isEditingTitle ? _buildTitleEditor() : InkWell(
+                          onTap: () => setState(() => _isEditingTitle = true),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    _presentation?.title ?? 'Presentation',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(Icons.edit_outlined,
+                                    size: 12,
+                                    color:
+                                        Colors.white.withValues(alpha: 0.4)),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -1283,29 +1355,42 @@ class _EditorPageState extends State<EditorPage> {
                   icon: const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.greenAccent),
                   onPressed: _startPresentation,
                 ),
-                IconButton(
-                  tooltip: AppShortcuts.hint('save', 'Save'),
-                  icon: const Icon(Icons.save_outlined, size: 20),
-                  onPressed: _savePresentation,
-                ),
-                IconButton(
-                  tooltip: 'Open',
-                  icon: const Icon(Icons.folder_open_outlined, size: 20),
-                  onPressed: () async {
-                    if (_filePath.endsWith('.sldeck')) {
-                      await _openDeckFile(_filePath);
-                    } else {
-                      final loaded = await _documentStorage.load(File(_filePath));
-                      if (!context.mounted || loaded == null) return;
-                      setState(() {
-                        _presentation = loaded;
-                        if (_presentation!.slides.isNotEmpty) {
-                          _currentSlide = _presentation!.slides.first;
-                        }
-                      });
-                      _scheduleSlidePreviewCapture();
+                PopupMenuButton<String>(
+                  tooltip: 'File',
+                  icon: const Icon(Icons.folder_outlined, size: 20),
+                  onSelected: (choice) {
+                    switch (choice) {
+                      case 'save':
+                        _savePresentation();
+                      case 'open':
+                        _openFromDisk();
                     }
                   },
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: 'save',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.save_outlined, size: 16),
+                          const SizedBox(width: 10),
+                          Text(AppShortcuts.hint('save', 'Save'),
+                              style: const TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'open',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.file_open_outlined, size: 16),
+                          SizedBox(width: 10),
+                          Text('Open file...', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                     ],
                   ),
