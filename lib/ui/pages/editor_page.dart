@@ -566,30 +566,6 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
-  Future<DeckSaveMode?> _askDeckSaveMode() {
-    return showDialog<DeckSaveMode>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.grey[850],
-        title: const Text('Save deck'),
-        content: const Text(
-          'A full deck embeds images, fonts and slide previews so it opens '
-          'anywhere. A light document stores only elements and properties.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(DeckSaveMode.light),
-            child: const Text('Light document'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(DeckSaveMode.full),
-            child: const Text('Full deck'),
-          ),
-        ],
-      ),
-    );
-  }
-
   String _withSldeckExtension(String path) {
     final dotIndex = path.lastIndexOf('.');
     final stem = dotIndex <= 0 ? path : path.substring(0, dotIndex);
@@ -1385,6 +1361,10 @@ class _EditorPageState extends State<EditorPage> {
                     switch (choice) {
                       case 'save':
                         _savePresentation();
+                      case 'save-full':
+                        _writeDeck(DeckSaveMode.full);
+                      case 'save-light':
+                        _writeDeck(DeckSaveMode.light);
                       case 'open':
                         _openFromDisk();
                     }
@@ -1410,6 +1390,28 @@ class _EditorPageState extends State<EditorPage> {
                           Icon(Icons.file_open_outlined, size: 16),
                           SizedBox(width: 10),
                           Text('Open file...', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'save-full',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.folder_zip_outlined, size: 16),
+                          SizedBox(width: 10),
+                          Text('Save as full deck', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'save-light',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.description_outlined, size: 16),
+                          SizedBox(width: 10),
+                          Text('Save as light document', style: TextStyle(fontSize: 13)),
                         ],
                       ),
                     ),
