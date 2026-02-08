@@ -51,6 +51,8 @@ class PropertyInspector extends StatefulWidget {
 
 class _PropertyInspectorState extends State<PropertyInspector> {
   InspectorTab _tab = InspectorTab.slide;
+  int _lastSelectionCount = -1;
+  bool _manualTabLock = false;
 
   @override
   void didUpdateWidget(covariant PropertyInspector oldWidget) {
@@ -59,10 +61,15 @@ class _PropertyInspectorState extends State<PropertyInspector> {
     // selected.
     final element = widget.selectedElement;
     final count = widget.selectionCount;
-    if (count != oldWidget.selectionCount ||
-        element?.id != oldWidget.selectedElement?.id) {
-      // Smart section switching: nothing picked shows slide options, a
-      // multi-selection lands on arrange, a single pick opens design or text.
+    final countChanged = count != _lastSelectionCount;
+    _lastSelectionCount = count;
+    final idChanged = element?.id != oldWidget.selectedElement?.id;
+
+    // Smart section switching fires while the user has not pinned a tab by
+    // hand: nothing picked shows slide options, multi-selection lands on
+    // arrange, a single pick opens design or text.
+    if ((countChanged || (!countChanged && !_manualTabLock && idChanged)) &&
+        (element != null || count == 0)) {
       setState(() {
         if (count == 0) {
           _tab = InspectorTab.slide;
@@ -210,7 +217,10 @@ class _PropertyInspectorState extends State<PropertyInspector> {
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
-          onTap: () => setState(() => _tab = tab),
+          onTap: () => setState(() {
+                _tab = tab;
+                _manualTabLock = true;
+              }),
           child: Container(
             width: 32,
             height: 32,
