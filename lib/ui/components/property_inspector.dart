@@ -15,6 +15,9 @@ enum InspectorTab { design, text, arrange, slide }
 
 class PropertyInspector extends StatefulWidget {
   final Element? selectedElement;
+  final int selectionCount;
+
+  /// How many elements are selected; drives smart tab switching.
   final ValueChanged<Element> onUpdate;
   final void Function(bool isStroke)? onStartCanvasColorPick;
   final VoidCallback? onPickLocalImage;
@@ -29,6 +32,7 @@ class PropertyInspector extends StatefulWidget {
   const PropertyInspector({
     super.key,
     required this.selectedElement,
+    this.selectionCount = 0,
     required this.onUpdate,
     this.onStartCanvasColorPick,
     this.onPickLocalImage,
@@ -47,6 +51,8 @@ class PropertyInspector extends StatefulWidget {
 
 class _PropertyInspectorState extends State<PropertyInspector> {
   InspectorTab _tab = InspectorTab.slide;
+  int _lastSelectionCount = -1;
+  bool _manualTabLock = false;
 
   @override
   void didUpdateWidget(covariant PropertyInspector oldWidget) {
@@ -54,9 +60,27 @@ class _PropertyInspectorState extends State<PropertyInspector> {
     // User-aware switching: jump to the relevant section for what was just
     // selected.
     final element = widget.selectedElement;
-    if (element == null) return;
-    if (oldWidget.selectedElement?.id != element.id) {
-      setState(() => _tab = element is TextElement ? InspectorTab.text : InspectorTab.design);
+    final count = widget.selectionCount;
+    final countChanged = count != _lastSelectionCount;
+    _lastSelectionCount = count;
+    final idChanged = element?.id != oldWidget.selectedElement?.id;
+
+    // Smart section switching fires while the user has not pinned a tab by
+    // hand: nothing picked shows slide options, multi-selection lands on
+    // arrange, a single pick opens design or text.
+    if ((countChanged || (!countChanged && !_manualTabLock && idChanged)) &&
+        (element != null || count == 0)) {
+      setState(() {
+        if (count == 0) {
+          _tab = InspectorTab.slide;
+        } else if (count > 1) {
+          _tab = InspectorTab.arrange;
+        } else if (element is TextElement) {
+          _tab = InspectorTab.text;
+        } else {
+          _tab = InspectorTab.design;
+        }
+      });
     }
   }
 
@@ -193,7 +217,10 @@ class _PropertyInspectorState extends State<PropertyInspector> {
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
-          onTap: () => setState(() => _tab = tab),
+          onTap: () => setState(() {
+                _tab = tab;
+                _manualTabLock = true;
+              }),
           child: Container(
             width: 32,
             height: 32,

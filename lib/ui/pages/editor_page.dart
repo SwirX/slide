@@ -1801,6 +1801,7 @@ class _EditorPageState extends State<EditorPage> {
                       width: _isPropertiesOpen ? 264.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
+                              selectionCount: _selectedElementIds.length,
                               selectedElement:
                                   (_selectedElementIds.isNotEmpty && _currentSlide != null)
                                       ? _currentSlide!.elements.firstWhere(
