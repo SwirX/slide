@@ -92,20 +92,20 @@ class GroupElement extends Element {
     double rotation = 0.0,
     double cornerRadius = 0.0,
   }) {
-    final group = GroupElement(
+    // boundingBox is immutable on Element, so bounds are computed up front
+    // and handed to the constructor instead of patched after the fact.
+    return GroupElement(
       id: id,
       elements: elements,
+      boundingBox: _computeBoundingBox(elements),
       rotation: rotation,
       cornerRadius: cornerRadius,
     );
-    group.updateBoundingBox();
-    return group;
   }
 
-  void updateBoundingBox() {
-    if (elements.isEmpty) {
-      return;
-    }
+  /// Union of every child box, clamped to sane minimums.
+  static List<double> _computeBoundingBox(List<Element> elements) {
+    if (elements.isEmpty) return [50, 50, 200, 50];
 
     double minX = double.infinity;
     double minY = double.infinity;
@@ -129,11 +129,10 @@ class GroupElement extends Element {
 
     final double groupW = (maxX - minX).clamp(10.0, 10000.0);
     final double groupH = (maxY - minY).clamp(10.0, 10000.0);
-    final newBox = [minX, minY, groupW, groupH];
-    
-    // In copyWith/update
-    for (int i = 0; i < boundingBox.length && i < 4; i++) {
-      boundingBox[i] = newBox[i];
-    }
+    return [minX, minY, groupW, groupH];
   }
+
+  /// Returns a copy of this group with its box recomputed around `elements`.
+  GroupElement withRecalculatedBounds() =>
+      copyWith(boundingBox: _computeBoundingBox(elements));
 }
