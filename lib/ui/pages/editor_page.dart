@@ -52,6 +52,7 @@ class _EditorPageState extends State<EditorPage> {
   final GlobalKey _canvasRepaintKey = GlobalKey();
   Timer? _previewDebounceTimer;
   bool _capturingPreview = false;
+  DeckSaveMode _lastDeckSaveMode = DeckSaveMode.full;
   Presentation? _presentation;
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
@@ -532,11 +533,14 @@ class _EditorPageState extends State<EditorPage> {
     _scheduleSlidePreviewCapture();
   }
 
+  /// Saves with the remembered format (full deck by default) so plain Ctrl+S
+  /// never interrupts with a dialog.
   void _savePresentation() async {
-    if (_presentation == null) return;
-    final DeckSaveMode? mode = await _askDeckSaveMode();
-    if (mode == null || !mounted) return;
+    await _writeDeck(_lastDeckSaveMode);
+  }
 
+  Future<void> _writeDeck(DeckSaveMode mode) async {
+    if (_presentation == null || !mounted) return;
     final String targetPath = _withSldeckExtension(_filePath);
     try {
       await _deckCodec.writeBundle(
@@ -546,10 +550,11 @@ class _EditorPageState extends State<EditorPage> {
         importedFonts: FontLibraryService.instance.importedFonts,
       );
       if (!mounted) return;
+      setState(() => _lastDeckSaveMode = mode);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
           mode == DeckSaveMode.full
-              ? 'Full deck saved with media and fonts!'
+              ? 'Full deck saved with media, fonts and previews!'
               : 'Light document saved (elements only)!',
         ),
       ));
@@ -559,30 +564,6 @@ class _EditorPageState extends State<EditorPage> {
         content: Text('Saving failed: ${error.message}'),
       ));
     }
-  }
-
-  Future<DeckSaveMode?> _askDeckSaveMode() {
-    return showDialog<DeckSaveMode>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.grey[850],
-        title: const Text('Save deck'),
-        content: const Text(
-          'A full deck embeds images, fonts and slide previews so it opens '
-          'anywhere. A light document stores only elements and properties.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(DeckSaveMode.light),
-            child: const Text('Light document'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(DeckSaveMode.full),
-            child: const Text('Full deck'),
-          ),
-        ],
-      ),
-    );
   }
 
   String _withSldeckExtension(String path) {
@@ -1380,6 +1361,10 @@ class _EditorPageState extends State<EditorPage> {
                     switch (choice) {
                       case 'save':
                         _savePresentation();
+                      case 'save-full':
+                        _writeDeck(DeckSaveMode.full);
+                      case 'save-light':
+                        _writeDeck(DeckSaveMode.light);
                       case 'open':
                         _openFromDisk();
                     }
@@ -1405,6 +1390,28 @@ class _EditorPageState extends State<EditorPage> {
                           Icon(Icons.file_open_outlined, size: 16),
                           SizedBox(width: 10),
                           Text('Open file...', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'save-full',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.folder_zip_outlined, size: 16),
+                          SizedBox(width: 10),
+                          Text('Save as full deck', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'save-light',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.description_outlined, size: 16),
+                          SizedBox(width: 10),
+                          Text('Save as light document', style: TextStyle(fontSize: 13)),
                         ],
                       ),
                     ),
