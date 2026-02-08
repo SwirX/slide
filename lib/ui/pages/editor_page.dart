@@ -57,7 +57,7 @@ class _EditorPageState extends State<EditorPage> {
   final List<Element> _clipboardElements = [];
   Offset? _dragStartGlobalPosition;
   bool _isSlidesOpen = true;
-  bool _isLayersOpen = false;
+  bool _isLayersOpen = true;
   bool _isEditingTitle = false;
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
@@ -1332,13 +1332,6 @@ class _EditorPageState extends State<EditorPage> {
                 ),
 
                 IconButton(
-                  tooltip: 'Toggle Layers Panel',
-                  icon: Icon(Icons.layers_outlined,
-                      size: 19,
-                      color: _isLayersOpen ? Colors.blueAccent : null),
-                  onPressed: () => setState(() => _isLayersOpen = !_isLayersOpen),
-                ),
-                IconButton(
                   tooltip: AppShortcuts.hint('undo', 'Undo'),
                   icon: const Icon(Icons.undo, size: 20),
                   onPressed: _history.canUndo ? _undoLastChange : null,
@@ -1544,73 +1537,6 @@ class _EditorPageState extends State<EditorPage> {
                 ),
               ),
 
-              // Element Layers Panel (collapsible floating list)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.fastOutSlowIn,
-                width: _isLayersOpen ? 190.0 : 0.0,
-                margin: const EdgeInsets.fromLTRB(6, 8, 0, 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1C1C21),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: ClipRect(
-                  child: OverflowBox(
-                    minWidth: 190.0,
-                    maxWidth: 190.0,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      width: 190.0,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding:
-                                const EdgeInsets.fromLTRB(12, 10, 4, 2),
-                            child: Row(
-                              children: [
-                                const Text('Layers',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600)),
-                                const Spacer(),
-                                IconButton(
-                                  icon: const Icon(Icons.chevron_left,
-                                      size: 16, color: Colors.grey),
-                                  tooltip: 'Hide Layers',
-                                  onPressed: () =>
-                                      setState(() => _isLayersOpen = false),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: ElementLayersPanel(
-                              elements:
-                                  _currentSlide?.elements ?? const [],
-                              selectedIds: _selectedElementIds.toList(),
-                              onSelect: (id) =>
-                                  _handleElementSelection(id),
-                              onRename: _renameElement,
-                              onReorder: _reorderElements,
-                              onDuplicate: _duplicateElementById,
-                              onDelete: _deleteElementById,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
               // Main Editor Canvas Workspace
               Expanded(
                 child: Stack(
@@ -1755,6 +1681,74 @@ class _EditorPageState extends State<EditorPage> {
                   ],
                 ),
               ),
+
+              // Element Layers Panel (collapsible floating list)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.fastOutSlowIn,
+                width: _isLayersOpen ? 194.0 : 0.0,
+                margin: const EdgeInsets.fromLTRB(0, 8, 6, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C21),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: ClipRect(
+                  child: OverflowBox(
+                    minWidth: 190.0,
+                    maxWidth: 190.0,
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: 190.0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding:
+                                const EdgeInsets.fromLTRB(12, 10, 4, 2),
+                            child: Row(
+                              children: [
+                                const Text('Layers',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600)),
+                                const Spacer(),
+                                IconButton(
+                                  icon: const Icon(Icons.chevron_right,
+                                      size: 16, color: Colors.grey),
+                                  tooltip: 'Hide Layers',
+                                  onPressed: () =>
+                                      setState(() => _isLayersOpen = false),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: ElementLayersPanel(
+                              elements:
+                                  _currentSlide?.elements ?? const [],
+                              selectedIds: _selectedElementIds.toList(),
+                              onSelect: (id) =>
+                                  _handleElementSelection(id),
+                              onRename: _renameElement,
+                              onReorder: _reorderElements,
+                              onDuplicate: _duplicateElementById,
+                              onDelete: _deleteElementById,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
 
               // Right Sidebar - Property Inspector (Animated Collapsible)
               AnimatedContainer(
