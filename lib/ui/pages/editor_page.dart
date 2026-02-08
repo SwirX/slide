@@ -1203,6 +1203,13 @@ class _EditorPageState extends State<EditorPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      IconButton(
+                        tooltip: 'Back to home',
+                        icon: const Icon(Icons.arrow_back_ios_new, size: 16),
+                        onPressed: () =>
+                            Navigator.of(context).pushReplacementNamed('/'),
+                      ),
+                      const SizedBox(width: 4),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 150),
                         child: _isEditingTitle ? _buildTitleEditor() : InkWell(
