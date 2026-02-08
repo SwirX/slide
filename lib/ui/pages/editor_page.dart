@@ -51,6 +51,7 @@ class _EditorPageState extends State<EditorPage> {
   final String _filePath = '/home/swirx/tmp/presentation.sldeck';
   final GlobalKey _canvasRepaintKey = GlobalKey();
   Timer? _previewDebounceTimer;
+  bool _capturingPreview = false;
   Presentation? _presentation;
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
@@ -377,11 +378,22 @@ class _EditorPageState extends State<EditorPage> {
     });
   }
 
+  /// Snapshots the canvas for the slide strip. Selection chrome would leak
+  /// into thumbnails, so overlays are hidden for one frame around the shot
+  /// and restored afterwards.
   Future<void> _captureSlidePreview() async {
+    if (_currentSlide == null || _capturingPreview) return;
+    _capturingPreview = true;
+    final savedSelection = List<String>.from(_selectedElementIds);
+    final hadSelection = savedSelection.isNotEmpty;
     try {
+      if (hadSelection) {
+        setState(() => _selectedElementIds.clear());
+        await Future<void>.delayed(const Duration(milliseconds: 220));
+      }
       final RenderRepaintBoundary? boundary = _canvasRepaintKey.currentContext
           ?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary != null && _currentSlide != null) {
+      if (boundary != null && mounted) {
         final ui.Image image = await boundary.toImage(pixelRatio: 0.25);
         final ByteData? byteData =
             await image.toByteData(format: ui.ImageByteFormat.png);
@@ -391,7 +403,13 @@ class _EditorPageState extends State<EditorPage> {
           });
         }
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _capturingPreview = false;
+      if (hadSelection && mounted) {
+        setState(() => _selectedElementIds.addAll(savedSelection));
+      }
+    }
   }
 
   void _loadPresentation() {
