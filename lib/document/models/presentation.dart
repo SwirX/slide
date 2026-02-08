@@ -2,7 +2,7 @@ import 'package:slide/document/models/slide.dart';
 
 class Presentation {
   final String id;
-  final String title;
+  String title;
   final List<Slide> slides;
   final String? version;
   final String? author;
