@@ -15,6 +15,9 @@ enum InspectorTab { design, text, arrange, slide }
 
 class PropertyInspector extends StatefulWidget {
   final Element? selectedElement;
+  final int selectionCount;
+
+  /// How many elements are selected; drives smart tab switching.
   final ValueChanged<Element> onUpdate;
   final void Function(bool isStroke)? onStartCanvasColorPick;
   final VoidCallback? onPickLocalImage;
@@ -29,6 +32,7 @@ class PropertyInspector extends StatefulWidget {
   const PropertyInspector({
     super.key,
     required this.selectedElement,
+    this.selectionCount = 0,
     required this.onUpdate,
     this.onStartCanvasColorPick,
     this.onPickLocalImage,
@@ -54,9 +58,22 @@ class _PropertyInspectorState extends State<PropertyInspector> {
     // User-aware switching: jump to the relevant section for what was just
     // selected.
     final element = widget.selectedElement;
-    if (element == null) return;
-    if (oldWidget.selectedElement?.id != element.id) {
-      setState(() => _tab = element is TextElement ? InspectorTab.text : InspectorTab.design);
+    final count = widget.selectionCount;
+    if (count != oldWidget.selectionCount ||
+        element?.id != oldWidget.selectedElement?.id) {
+      // Smart section switching: nothing picked shows slide options, a
+      // multi-selection lands on arrange, a single pick opens design or text.
+      setState(() {
+        if (count == 0) {
+          _tab = InspectorTab.slide;
+        } else if (count > 1) {
+          _tab = InspectorTab.arrange;
+        } else if (element is TextElement) {
+          _tab = InspectorTab.text;
+        } else {
+          _tab = InspectorTab.design;
+        }
+      });
     }
   }
 
