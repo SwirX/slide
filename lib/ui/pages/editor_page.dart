@@ -982,22 +982,33 @@ class _EditorPageState extends State<EditorPage> {
     final id = _creatingElementId;
     final slide = _currentSlide;
     if (id == null || slide == null) return;
-    final box = _dragBox(_creationStart!, local);
+    final angle = _dragAngle(_creationStart!, local);
+    final box = _dragBox(_creationStart!, local, rotation: angle);
     final index = slide.elements.indexWhere((e) => e.id == id);
     if (index < 0) return;
     _mutate(() {
-      slide.updateElement(
-          slide.elements[index].copyWithBox(box));
+      slide.updateElement(slide.elements[index]
+          .copyWithFields(boundingBox: box, rotation: angle));
     }, coalesceKey: 'create-element:$id');
   }
 
   /// Box spanning the drag so far. Closed shapes normalise to positive
-  /// extents; open shapes keep signed extents for direction-aware painting.
-  List<double> _dragBox(Offset start, Offset current) {
+  /// extents; open shapes become a minimal horizontal strip centered on the
+  /// drag midpoint, with the angle carried by element rotation.
+  List<double> _dragBox(Offset start, Offset current,
+      {double rotation = 0}) {
     final bool isOpen =
         _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
     if (isOpen) {
-      return [start.dx, start.dy, current.dx - start.dx, current.dy - start.dy];
+      final length = math.max((current - start).distance, 1);
+      final center = Offset((start.dx + current.dx) / 2,
+          (start.dy + current.dy) / 2);
+      return <double>[
+        center.dx - length / 2,
+        center.dy - 1,
+        length,
+        2,
+      ];
     }
     return [
       math.min(start.dx, current.dx),
@@ -1005,6 +1016,16 @@ class _EditorPageState extends State<EditorPage> {
       math.max((current.dx - start.dx).abs(), 1),
       math.max((current.dy - start.dy).abs(), 1),
     ];
+  }
+
+  /// Drag angle in degrees for open shapes, measured from press to cursor.
+  double _dragAngle(Offset start, Offset current) {
+    if (_activeTool != CanvasTool.line && _activeTool != CanvasTool.arrow) {
+      return 0;
+    }
+    return math.atan2(current.dy - start.dy, current.dx - start.dx) *
+        180 /
+        math.pi;
   }
 
   void _onCreationPanEnd(DragEndDetails details) {
@@ -1031,9 +1052,16 @@ class _EditorPageState extends State<EditorPage> {
     if (start != null && current != null && slide != null && id != null) {
       final index = slide.elements.indexWhere((e) => e.id == id);
       if (index >= 0) {
-        final box = _finalBoxForDrag(start, current);
+        final isOpen =
+            _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
+        final Element updated = isOpen
+            ? slide.elements[index].copyWithFields(
+                boundingBox: _dragBox(start, current),
+                rotation: _dragAngle(start, current),
+              )
+            : slide.elements[index].copyWithBox(_finalBoxForDrag(start, current));
         _mutate(() {
-          slide.updateElement(slide.elements[index].copyWithBox(box));
+          slide.updateElement(updated);
         }, coalesceKey: 'create-element:$id');
       }
     }
