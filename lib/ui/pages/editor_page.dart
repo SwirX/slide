@@ -89,6 +89,7 @@ class _EditorPageState extends State<EditorPage> {
   CanvasTool _activeTool = CanvasTool.select;
   Offset? _creationStart;
   Offset? _creationCurrent;
+  String? _creatingElementId;
   final List<double> _penPoints = [];
 
   @override
@@ -887,11 +888,86 @@ class _EditorPageState extends State<EditorPage> {
 
   void _onCreationPanStart(DragStartDetails details) {
     if (!_activeTool.isCreationTool || _currentSlide == null) return;
+    final start = _globalToCanvas(details.globalPosition);
     setState(() {
-      _creationStart = _globalToCanvas(details.globalPosition);
-      _creationCurrent = _creationStart;
+      _creationStart = start;
+      _creationCurrent = start;
       _penPoints.clear();
     });
+    if (_activeTool == CanvasTool.pen) return;
+
+    // The element exists from the first frame of the drag and is resized
+    // live below, so what you see while drawing IS the document.
+    final element = _newElementForDrag(start, start);
+    if (element == null) return;
+    _creatingElementId = element.id;
+    _mutate(() {
+      _currentSlide!.elements.add(element);
+      _selectedElementIds
+        ..clear()
+        ..add(element.id);
+    }, coalesceKey: 'create-element:${element.id}');
+  }
+
+  Element? _newElementForDrag(Offset start, Offset current) {
+    switch (_activeTool) {
+      case CanvasTool.text:
+        return TextElement(
+          id: UniqueKey().toString(),
+          text: '',
+          boundingBox: [start.dx, start.dy, 1, 1],
+        );
+      case CanvasTool.image:
+        return ImageElement(
+          id: UniqueKey().toString(),
+          boundingBox: [start.dx, start.dy, 1, 1],
+        );
+      case CanvasTool.rectangle:
+      case CanvasTool.circle:
+      case CanvasTool.triangle:
+      case CanvasTool.star:
+        return ShapeElement(
+          id: UniqueKey().toString(),
+          shapeType: _activeTool.name,
+          boundingBox: [start.dx, start.dy, 1, 1],
+        );
+      case CanvasTool.line:
+      case CanvasTool.arrow:
+        return ShapeElement(
+          id: UniqueKey().toString(),
+          shapeType: _activeTool.name,
+          fillColorHex: '#FFFFFF',
+          strokeColorHex: '#FFFFFF',
+          strokeWidth: 2.0,
+          boundingBox: [start.dx, start.dy, current.dx - start.dx, current.dy - start.dy],
+        );
+      case CanvasTool.select:
+      case CanvasTool.pen:
+        return null;
+    }
+  }
+
+  /// Minimum usable size per tool once the drag finishes.
+  List<double> _finalBoxForDrag(Offset start, Offset current) {
+    double w = (current.dx - start.dx).abs();
+    double h = (current.dy - start.dy).abs();
+    switch (_activeTool) {
+      case CanvasTool.text:
+        return [start.dx, start.dy, math.max(w, 60), math.max(h, 34)];
+      case CanvasTool.image:
+      case CanvasTool.rectangle:
+      case CanvasTool.circle:
+      case CanvasTool.triangle:
+      case CanvasTool.star:
+        return [
+          math.min(start.dx, current.dx),
+          math.min(start.dy, current.dy),
+          math.max(w, 20),
+          math.max(h, 20),
+        ];
+      default:
+        return [start.dx, start.dy, current.dx - start.dx, current.dy - start.dy];
+    }
   }
 
   void _onCreationPanUpdate(DragUpdateDetails details) {
@@ -901,82 +977,97 @@ class _EditorPageState extends State<EditorPage> {
     if (_activeTool == CanvasTool.pen) {
       // Raw canvas-local samples; normalization happens once at commit time.
       _penPoints.addAll([local.dx, local.dy]);
+      return;
     }
+    final id = _creatingElementId;
+    final slide = _currentSlide;
+    if (id == null || slide == null) return;
+    final angle = _dragAngle(_creationStart!, local);
+    final box = _dragBox(_creationStart!, local, rotation: angle);
+    final index = slide.elements.indexWhere((e) => e.id == id);
+    if (index < 0) return;
+    _mutate(() {
+      slide.updateElement(slide.elements[index]
+          .copyWithFields(boundingBox: box, rotation: angle));
+    }, coalesceKey: 'create-element:$id');
+  }
+
+  /// Box spanning the drag so far. Closed shapes normalise to positive
+  /// extents; open shapes become a minimal horizontal strip centered on the
+  /// drag midpoint, with the angle carried by element rotation.
+  List<double> _dragBox(Offset start, Offset current,
+      {double rotation = 0}) {
+    final bool isOpen =
+        _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
+    if (isOpen) {
+      final length = math.max((current - start).distance, 1);
+      final center = Offset((start.dx + current.dx) / 2,
+          (start.dy + current.dy) / 2);
+      return <double>[
+        center.dx - length / 2,
+        center.dy - 1,
+        length,
+        2,
+      ];
+    }
+    return [
+      math.min(start.dx, current.dx),
+      math.min(start.dy, current.dy),
+      math.max((current.dx - start.dx).abs(), 1),
+      math.max((current.dy - start.dy).abs(), 1),
+    ];
+  }
+
+  /// Drag angle in degrees for open shapes, measured from press to cursor.
+  double _dragAngle(Offset start, Offset current) {
+    if (_activeTool != CanvasTool.line && _activeTool != CanvasTool.arrow) {
+      return 0;
+    }
+    return math.atan2(current.dy - start.dy, current.dx - start.dx) *
+        180 /
+        math.pi;
   }
 
   void _onCreationPanEnd(DragEndDetails details) {
     final start = _creationStart;
     final current = _creationCurrent;
-    if (start == null || current == null || _currentSlide == null) {
-      _resetCreationState();
-      return;
+    final id = _creatingElementId;
+    final slide = _currentSlide;
+
+    // Pen still commits its whole stroke on release.
+    if (start != null && current != null && slide != null && id == null) {
+      if (_activeTool == CanvasTool.pen) {
+        final penElement = _buildPenElement();
+        if (penElement != null) {
+          _mutate(() {
+            slide.elements.add(penElement);
+            _selectedElementIds
+              ..clear()
+              ..add(penElement.id);
+          }, coalesceKey: 'add-element');
+        }
+      }
     }
 
-    Element? newElement;
-    switch (_activeTool) {
-      case CanvasTool.text:
-        newElement = TextElement(
-          id: UniqueKey().toString(),
-          text: '',
-          boundingBox: [
-            start.dx,
-            start.dy,
-            math.max((current.dx - start.dx).abs(), 60),
-            math.max((current.dy - start.dy).abs(), 34),
-          ],
-        );
-      case CanvasTool.image:
-        newElement = ImageElement(
-          id: UniqueKey().toString(),
-          boundingBox: [
-            math.min(start.dx, current.dx),
-            math.min(start.dy, current.dy),
-            math.max((current.dx - start.dx).abs(), 40),
-            math.max((current.dy - start.dy).abs(), 40),
-          ],
-        );
-      case CanvasTool.pen:
-        newElement = _buildPenElement();
-      case CanvasTool.rectangle:
-      case CanvasTool.circle:
-      case CanvasTool.triangle:
-      case CanvasTool.star:
-        newElement = ShapeElement(
-          id: UniqueKey().toString(),
-          shapeType: _activeTool.name,
-          boundingBox: [
-            math.min(start.dx, current.dx),
-            math.min(start.dy, current.dy),
-            math.max((current.dx - start.dx).abs(), 20),
-            math.max((current.dy - start.dy).abs(), 20),
-          ],
-        );
-      case CanvasTool.line:
-      case CanvasTool.arrow:
-        newElement = ShapeElement(
-          id: UniqueKey().toString(),
-          shapeType: _activeTool.name,
-          fillColorHex: '#FFFFFF',
-          strokeColorHex: '#FFFFFF',
-          strokeWidth: 2.0,
-          boundingBox: [start.dx, start.dy, current.dx - start.dx, current.dy - start.dy],
-        );
-      case CanvasTool.select:
-        break;
+    if (start != null && current != null && slide != null && id != null) {
+      final index = slide.elements.indexWhere((e) => e.id == id);
+      if (index >= 0) {
+        final isOpen =
+            _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
+        final Element updated = isOpen
+            ? slide.elements[index].copyWithFields(
+                boundingBox: _dragBox(start, current),
+                rotation: _dragAngle(start, current),
+              )
+            : slide.elements[index].copyWithBox(_finalBoxForDrag(start, current));
+        _mutate(() {
+          slide.updateElement(updated);
+        }, coalesceKey: 'create-element:$id');
+      }
     }
 
-    if (newElement == null) {
-      _resetCreationState();
-      return;
-    }
-
-    _mutate(() {
-      _currentSlide!.elements.add(newElement!);
-      _selectedElementIds.clear();
-      _selectedElementIds.add(newElement.id);
-    }, coalesceKey: 'add-element');
-    _scheduleSlidePreviewCapture();
     setState(_resetCreationState);
+    _scheduleSlidePreviewCapture();
   }
 
   PenElement? _buildPenElement() {
@@ -1008,72 +1099,11 @@ class _EditorPageState extends State<EditorPage> {
   void _resetCreationState() {
     _creationStart = null;
     _creationCurrent = null;
+    _creatingElementId = null;
     _penPoints.clear();
   }
 
-  /// Live feedback while a drag-creation is in progress. Must NOT use
-  /// Positioned: it sits inside a GestureDetector, not directly in the Stack.
-  Widget _buildCreationPreview() {
-    final start = _creationStart;
-    final current = _creationCurrent;
-    if (start == null || current == null || !_activeTool.isCreationTool) {
-      return const SizedBox.expand();
-    }
 
-    if (_activeTool == CanvasTool.pen) {
-      return SizedBox.expand(
-        child: CustomPaint(painter: _PenPreviewPainter(points: _penPoints)),
-      );
-    }
-
-    // Signed extents preserve drag direction for open shapes.
-    final double w =
-        _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow
-            ? current.dx - start.dx
-            : math.max((current.dx - start.dx).abs(), 20.0);
-    final double h =
-        _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow
-            ? current.dy - start.dy
-            : math.max((current.dy - start.dy).abs(), 20.0);
-    final left = math.min(start.dx, start.dx + w);
-    final top = math.min(start.dy, start.dy + h);
-
-    final bool isOpen =
-        _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
-    final bool isShape =
-        _activeTool != CanvasTool.text && _activeTool != CanvasTool.image;
-
-    return Container(
-      margin: EdgeInsets.only(left: left, top: top),
-      width: w.abs().clamp(1.0, double.infinity),
-      height: h.abs().clamp(1.0, double.infinity),
-      child: Stack(
-        children: [
-          if (isShape)
-            Positioned.fill(
-              child: CustomPaint(
-                painter: ShapePainter(
-                  shapeType: _activeTool.name,
-                  fillColor: Colors.blueAccent.withValues(alpha: 0.25),
-                  strokeColor: Colors.blueAccent,
-                  strokeWidth: isOpen ? 2 : 0,
-                  cornerRadius: 2,
-                  flipX: w < 0,
-                  flipY: h < 0,
-                ),
-              ),
-            ),
-          // Text and image frames show an empty outline only; shapes show
-          // their real geometry so users see exactly what will be created.
-          Positioned.fill(
-            child: CustomPaint(
-              painter: DashedRectPainter(color: Colors.blueAccent),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget? _buildMultiSelectionOverlay() {
     if (_currentSlide == null || _selectedElementIds.length < 2) return null;
@@ -1672,7 +1702,14 @@ class _EditorPageState extends State<EditorPage> {
                                               onPanUpdate:
                                                   _onCreationPanUpdate,
                                               onPanEnd: _onCreationPanEnd,
-                                              child: _buildCreationPreview(),
+                                              child: _penPoints.isNotEmpty
+                                                  ? SizedBox.expand(
+                                                      child: CustomPaint(
+                                                          painter:
+                                                              _PenPreviewPainter(
+                                                                  points:
+                                                                      _penPoints)))
+                                                  : const SizedBox.expand(),
                                             ),
                                           ),
                                         ),

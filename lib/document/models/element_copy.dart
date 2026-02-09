@@ -14,13 +14,20 @@ extension ElementCopyExtension on Element {
     return copyWithFields(id: newId);
   }
 
-  Element copyWithFields({String? id, List<double>? boundingBox, double? anchorX, double? anchorY}) {
+  Element copyWithFields({
+      String? id,
+      List<double>? boundingBox,
+      double? anchorX,
+      double? anchorY,
+      double? rotation,
+    }) {
     final Element self = this;
     final String nextId = id ?? self.id;
     final List<double> nextBox =
         boundingBox ?? List<double>.from(self.boundingBox);
     final double nextAnchorX = anchorX ?? self.anchorX;
     final double nextAnchorY = anchorY ?? self.anchorY;
+    final double nextRotation = rotation ?? self.rotation;
 
     if (self is TextElement) {
       return TextElement(
@@ -35,7 +42,7 @@ extension ElementCopyExtension on Element {
         horizontalAlignment: self.horizontalAlignment,
         verticalAlignment: self.verticalAlignment,
         boundingBox: nextBox,
-        rotation: self.rotation,
+        rotation: nextRotation,
         cornerRadius: self.cornerRadius,
         opacity: self.opacity,
         fillColorHex: self.fillColorHex,
@@ -51,7 +58,7 @@ extension ElementCopyExtension on Element {
         imageUrl: self.imageUrl,
         imageSource: self.imageSource,
         boundingBox: nextBox,
-        rotation: self.rotation,
+        rotation: nextRotation,
         cornerRadius: self.cornerRadius,
         opacity: self.opacity,
         fillColorHex: self.fillColorHex,
@@ -66,7 +73,7 @@ extension ElementCopyExtension on Element {
         id: nextId,
         shapeType: self.shapeType,
         boundingBox: nextBox,
-        rotation: self.rotation,
+        rotation: nextRotation,
         cornerRadius: self.cornerRadius,
         opacity: self.opacity,
         fillColorHex: self.fillColorHex,
@@ -81,7 +88,7 @@ extension ElementCopyExtension on Element {
         id: nextId,
         points: List<double>.from(self.points),
         boundingBox: nextBox,
-        rotation: self.rotation,
+        rotation: nextRotation,
         cornerRadius: self.cornerRadius,
         opacity: self.opacity,
         fillColorHex: self.fillColorHex,
@@ -96,7 +103,7 @@ extension ElementCopyExtension on Element {
         id: nextId,
         elements: self.elements,
         boundingBox: nextBox,
-        rotation: self.rotation,
+        rotation: nextRotation,
         cornerRadius: self.cornerRadius,
         opacity: self.opacity,
         fillColorHex: self.fillColorHex,

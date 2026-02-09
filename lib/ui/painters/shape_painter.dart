@@ -97,9 +97,11 @@ class ShapePainter extends CustomPainter {
   }
 
   Path _linePath(Size size, {required bool withHead}) {
+    // Open shapes are always drawn horizontally across the box middle;
+    // element rotation carries the drag angle instead of flips.
     final Path path = Path();
-    final Offset start = Offset(flipX ? size.width : 0, flipY ? 0 : size.height);
-    final Offset end = Offset(flipX ? 0 : size.width, flipY ? size.height : 0);
+    final Offset start = Offset(0, size.height / 2);
+    final Offset end = Offset(size.width, size.height / 2);
     final double span = (end - start).distance;
     if (span == 0) return path;
     final Offset direction = (end - start) / span;
