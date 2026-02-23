@@ -1000,7 +1000,7 @@ class _EditorPageState extends State<EditorPage> {
     final bool isOpen =
         _activeTool == CanvasTool.line || _activeTool == CanvasTool.arrow;
     if (isOpen) {
-      final length = math.max((current - start).distance, 1);
+      final length = math.max((current - start).distance, 1.0);
       final center = Offset((start.dx + current.dx) / 2,
           (start.dy + current.dy) / 2);
       return <double>[
