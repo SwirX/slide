@@ -55,7 +55,11 @@ class _PresentationPageState extends State<PresentationPage> {
   }
 
   void _goNext() {
-    if (_finished) return;
+    if (_finished) {
+      // The closing screen itself advances to exit.
+      _exitPresentation();
+      return;
+    }
     if (_index < widget.presentation.slides.length - 1) {
       setState(() => _index += 1);
     } else {
@@ -116,7 +120,9 @@ class _PresentationPageState extends State<PresentationPage> {
             },
             child: Stack(
               children: [
-                if (slide != null)
+                if (_finished)
+                  const Positioned.fill(child: _EndCard())
+                else if (slide != null)
                   Center(
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
@@ -139,23 +145,24 @@ class _PresentationPageState extends State<PresentationPage> {
                   )
                 else
                   const Center(child: Text('Empty deck')),
-                AnimatedOpacity(
-                  duration: const Duration(milliseconds: 250),
-                  opacity: _chromeVisible ? 1.0 : 0.0,
-                  child: IgnorePointer(
-                    ignoring: !_chromeVisible,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 18),
-                        child: _SlideCounterChip(
-                          current: _index + 1,
-                          total: widget.presentation.slides.length,
+                if (!_finished)
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 250),
+                    opacity: _chromeVisible ? 1.0 : 0.0,
+                    child: IgnorePointer(
+                      ignoring: !_chromeVisible,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 18),
+                          child: _SlideCounterChip(
+                            current: _index + 1,
+                            total: widget.presentation.slides.length,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
