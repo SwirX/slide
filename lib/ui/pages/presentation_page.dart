@@ -20,6 +20,7 @@ class PresentationPage extends StatefulWidget {
 class _PresentationPageState extends State<PresentationPage> {
   int _index = 0;
   bool _chromeVisible = true;
+  bool _finished = false;
 
   Slide? get _currentSlide =>
       widget.presentation.slides.isEmpty ? null : widget.presentation.slides[_index];
@@ -54,8 +55,12 @@ class _PresentationPageState extends State<PresentationPage> {
   }
 
   void _goNext() {
+    if (_finished) return;
     if (_index < widget.presentation.slides.length - 1) {
       setState(() => _index += 1);
+    } else {
+      // Past the last slide: show the closing screen.
+      setState(() => _finished = true);
     }
   }
 
@@ -155,6 +160,36 @@ class _PresentationPageState extends State<PresentationPage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Black closing screen shown after the final slide.
+class _EndCard extends StatelessWidget {
+  const _EndCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.black,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check_circle_outline,
+              size: 56, color: Colors.white24),
+          const SizedBox(height: 22),
+          const Text('End of presentation',
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white)),
+          const SizedBox(height: 10),
+          Text('Press space or click to close',
+              style: TextStyle(
+                  fontSize: 13, color: Colors.white.withValues(alpha: 0.5))),
+        ],
       ),
     );
   }
