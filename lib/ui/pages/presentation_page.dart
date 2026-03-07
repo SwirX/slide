@@ -20,6 +20,7 @@ class PresentationPage extends StatefulWidget {
 class _PresentationPageState extends State<PresentationPage> {
   int _index = 0;
   bool _chromeVisible = true;
+  bool _finished = false;
 
   Slide? get _currentSlide =>
       widget.presentation.slides.isEmpty ? null : widget.presentation.slides[_index];
@@ -54,8 +55,16 @@ class _PresentationPageState extends State<PresentationPage> {
   }
 
   void _goNext() {
+    if (_finished) {
+      // The closing screen itself advances to exit.
+      _exitPresentation();
+      return;
+    }
     if (_index < widget.presentation.slides.length - 1) {
       setState(() => _index += 1);
+    } else {
+      // Past the last slide: show the closing screen.
+      setState(() => _finished = true);
     }
   }
 
@@ -111,7 +120,9 @@ class _PresentationPageState extends State<PresentationPage> {
             },
             child: Stack(
               children: [
-                if (slide != null)
+                if (_finished)
+                  const Positioned.fill(child: _EndCard())
+                else if (slide != null)
                   Center(
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
@@ -134,27 +145,58 @@ class _PresentationPageState extends State<PresentationPage> {
                   )
                 else
                   const Center(child: Text('Empty deck')),
-                AnimatedOpacity(
-                  duration: const Duration(milliseconds: 250),
-                  opacity: _chromeVisible ? 1.0 : 0.0,
-                  child: IgnorePointer(
-                    ignoring: !_chromeVisible,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 18),
-                        child: _SlideCounterChip(
-                          current: _index + 1,
-                          total: widget.presentation.slides.length,
+                if (!_finished)
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 250),
+                    opacity: _chromeVisible ? 1.0 : 0.0,
+                    child: IgnorePointer(
+                      ignoring: !_chromeVisible,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 18),
+                          child: _SlideCounterChip(
+                            current: _index + 1,
+                            total: widget.presentation.slides.length,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Black closing screen shown after the final slide.
+class _EndCard extends StatelessWidget {
+  const _EndCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.black,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check_circle_outline,
+              size: 56, color: Colors.white24),
+          const SizedBox(height: 22),
+          const Text('End of presentation',
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white)),
+          const SizedBox(height: 10),
+          Text('Press space or click to close',
+              style: TextStyle(
+                  fontSize: 13, color: Colors.white.withValues(alpha: 0.5))),
+        ],
       ),
     );
   }
