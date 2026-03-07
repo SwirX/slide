@@ -39,7 +39,10 @@ import 'package:slide/ui/controllers/canvas_tool.dart';
 import 'package:slide/ui/pages/presentation_page.dart';
 
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key});
+  const EditorPage({super.key, this.initialPath});
+
+  /// Deck to open on launch; null starts a fresh untitled presentation.
+  final String? initialPath;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -48,7 +51,8 @@ class EditorPage extends StatefulWidget {
 class _EditorPageState extends State<EditorPage> {
   final DocumentStorage _documentStorage = DocumentStorage();
   final DeckBundleCodec _deckCodec = DeckBundleCodec();
-  final String _filePath = '/home/swirx/tmp/presentation.sldeck';
+  late final String _filePath =
+      widget.initialPath ?? _defaultDeckPath();
   final GlobalKey _canvasRepaintKey = GlobalKey();
   Timer? _previewDebounceTimer;
   bool _capturingPreview = false;
@@ -95,7 +99,13 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void initState() {
     super.initState();
-    _loadPresentation();
+    // Decks open on demand from the home screen; launching the editor alone
+    // always starts a clean, untitled presentation.
+    if (widget.initialPath != null) {
+      _openFromDisk();
+    } else {
+      _loadPresentation();
+    }
   }
 
   @override
@@ -565,6 +575,12 @@ class _EditorPageState extends State<EditorPage> {
         content: Text('Saving failed: ${error.message}'),
       ));
     }
+  }
+
+  static String _defaultDeckPath() {
+    final home =
+        Platform.environment['HOME'] ?? Directory.systemTemp.path;
+    return '$home/Documents/presentation.sldeck';
   }
 
   String _withSldeckExtension(String path) {
