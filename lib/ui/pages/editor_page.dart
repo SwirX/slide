@@ -13,6 +13,7 @@ import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
+import 'package:slide/core/services/recent_decks_store.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
@@ -561,6 +562,8 @@ class _EditorPageState extends State<EditorPage> {
         importedFonts: FontLibraryService.instance.importedFonts,
       );
       if (!mounted) return;
+      RecentDecksStore.instance
+          .record(targetPath, _presentation!.title);
       setState(() => _lastDeckSaveMode = mode);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
@@ -593,6 +596,8 @@ class _EditorPageState extends State<EditorPage> {
     try {
       final result = await _deckCodec.readBundle(path);
       if (!mounted) return;
+      RecentDecksStore.instance
+          .record(path, result.presentation.title);
       setState(() {
         _presentation = result.presentation;
         if (_presentation!.slides.isNotEmpty) {
@@ -854,6 +859,7 @@ class _EditorPageState extends State<EditorPage> {
     }
     final loaded = await _documentStorage.load(File(_filePath));
     if (!mounted || loaded == null) return;
+    RecentDecksStore.instance.record(_filePath, loaded.title);
     setState(() {
       _presentation = loaded;
       if (_presentation!.slides.isNotEmpty) {
