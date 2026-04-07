@@ -4,5 +4,8 @@ import 'package:slide/ui/pages/home_page.dart';
 
 final Map<String, Widget Function(BuildContext)> routes = {
   '/': (context) => const HomePage(),
-  '/editor': (context) => const EditorPage(),
+  '/editor': (context) {
+        final args = ModalRoute.of(context)?.settings.arguments;
+        return EditorPage(initialPath: args is String ? args : null);
+      },
 };
