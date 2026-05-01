@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -14,6 +15,7 @@ import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
+import 'package:window_manager/window_manager.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
@@ -49,7 +51,7 @@ class EditorPage extends StatefulWidget {
   State<EditorPage> createState() => _EditorPageState();
 }
 
-class _EditorPageState extends State<EditorPage> {
+class _EditorPageState extends State<EditorPage> with WindowListener {
   final DocumentStorage _documentStorage = DocumentStorage();
   final DeckBundleCodec _deckCodec = DeckBundleCodec();
   late final String _filePath =
@@ -58,6 +60,13 @@ class _EditorPageState extends State<EditorPage> {
   Timer? _previewDebounceTimer;
   bool _capturingPreview = false;
   DeckSaveMode _lastDeckSaveMode = DeckSaveMode.full;
+  String? _lastSavedState;
+
+  /// True once the document differs from the last saved copy.
+  bool get _hasUnsavedChanges {
+    if (_presentation == null || _lastSavedState == null) return false;
+    return jsonEncode(_presentation!.toJson()) != _lastSavedState;
+  }
   Presentation? _presentation;
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
@@ -100,6 +109,8 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void initState() {
     super.initState();
+    windowManager.addListener(this);
+    _preventWindowCloseWhileDirty();
     // Decks open on demand from the home screen; launching the editor alone
     // always starts a clean, untitled presentation.
     if (widget.initialPath != null) {
@@ -440,6 +451,7 @@ class _EditorPageState extends State<EditorPage> {
           }
         });
         _history.baseline(_presentation!);
+        _lastSavedState = jsonEncode(_presentation!.toJson());
         _scheduleSlidePreviewCapture();
       });
     } else {
@@ -562,6 +574,7 @@ class _EditorPageState extends State<EditorPage> {
         importedFonts: FontLibraryService.instance.importedFonts,
       );
       if (!mounted) return;
+      _lastSavedState = jsonEncode(_presentation!.toJson());
       RecentDecksStore.instance
           .record(targetPath, _presentation!.title);
       setState(() => _lastDeckSaveMode = mode);
@@ -606,6 +619,7 @@ class _EditorPageState extends State<EditorPage> {
         _selectedElementIds.clear();
       });
       _history.baseline(_presentation!);
+      _lastSavedState = jsonEncode(_presentation!.toJson());
       _scheduleSlidePreviewCapture();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
@@ -850,6 +864,63 @@ class _EditorPageState extends State<EditorPage> {
         },
       ),
     );
+  }
+
+  Future<void> _preventWindowCloseWhileDirty() async {
+    try {
+      await windowManager.ensureInitialized();
+      await windowManager.setPreventClose(true);
+    } catch (_) {}
+  }
+
+  /// Asks what to do with unsaved edits. Returns true when it is safe to
+  /// leave the editor.
+  Future<bool> _resolveUnsavedChanges() async {
+    if (!_hasUnsavedChanges) return true;
+    if (!mounted) return false;
+    final choice = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Unsaved changes'),
+        content: Text(
+            '"${_presentation?.title ?? 'Presentation'}" has changes that are '
+            'not saved yet.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('discard'),
+            child: const Text('Discard'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop('save'),
+            child: Text(AppShortcuts.hint('save', 'Save')),
+          ),
+        ],
+      ),
+    );
+    switch (choice) {
+      case 'save':
+        await _writeDeck(_lastDeckSaveMode);
+        return !_hasUnsavedChanges;
+      case 'discard':
+        setState(() =>
+            _lastSavedState = jsonEncode(_presentation?.toJson()));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  @override
+  Future<void> onWindowClose() async {
+    final clean = await _resolveUnsavedChanges();
+    if (!clean) return;
+    await windowManager.setPreventClose(false);
+    await windowManager.destroy();
   }
 
   Future<void> _openFromDisk() async {
@@ -1181,7 +1252,15 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     final multiOverlay = _buildMultiSelectionOverlay();
 
-    return CallbackShortcuts(
+    return PopScope<bool>(
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        final clean = await _resolveUnsavedChanges();
+        if (clean && mounted) navigator.pop(true);
+      },
+      child: CallbackShortcuts(
       bindings: {
         for (final action in ['group'])
           for (final a in AppShortcuts.activators(action)) a: _groupSelectedElements,
@@ -1976,6 +2055,7 @@ class _EditorPageState extends State<EditorPage> {
      ),
         ),
       ),
+    ),
     );
   }
 }
