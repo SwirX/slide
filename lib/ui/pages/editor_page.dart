@@ -74,6 +74,8 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   Offset? _dragStartGlobalPosition;
   bool _isSlidesOpen = true;
   bool _isLayersOpen = true;
+  // Which section the right sidebar currently shows.
+  bool _showLayersSection = false;
   bool _isEditingTitle = false;
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
@@ -1852,8 +1854,10 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                 ),
               ),
 
-              // Element Layers Panel (collapsible floating list)
-              AnimatedContainer(
+              // Element Layers Panel - right sidebar section
+              Visibility(
+                visible: _showLayersSection,
+                child: AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
                 width: _isLayersOpen ? 194.0 : 0.0,
@@ -1919,9 +1923,12 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                 ),
               ),
 
+              ),
 
-              // Right Sidebar - Property Inspector (Animated Collapsible)
-              AnimatedContainer(
+              // Right Sidebar - Property Inspector section
+              Visibility(
+                visible: !_showLayersSection,
+                child: AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
                 width: _isPropertiesOpen ? 264.0 : 44.0,
@@ -1946,6 +1953,15 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                       width: _isPropertiesOpen ? 264.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
+                              railFooter: IconButton(
+                                icon: const Icon(Icons.layers_outlined,
+                                    size: 18, color: Colors.white54),
+                                tooltip: 'Show Layers',
+                                onPressed: () => setState(() {
+                                  _showLayersSection = true;
+                                  _isLayersOpen = true;
+                                }),
+                              ),
                               selectionCount: _selectedElementIds.length,
                               selectedElement:
                                   (_selectedElementIds.isNotEmpty && _currentSlide != null)
@@ -2042,11 +2058,21 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                     setState(() => _isPropertiesOpen = true);
                                   },
                                 ),
+                                IconButton(
+                                  icon: const Icon(Icons.layers_outlined,
+                                      size: 19, color: Colors.grey),
+                                  tooltip: 'Show Layers',
+                                  onPressed: () => setState(() {
+                                    _showLayersSection = true;
+                                    _isLayersOpen = true;
+                                  }),
+                                ),
                               ],
                             ),
                      ),
                    ),
                  ),
+               ),
                ),
              ],
            ),

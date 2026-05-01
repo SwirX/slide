@@ -33,6 +33,7 @@ class PropertyInspector extends StatefulWidget {
     super.key,
     required this.selectedElement,
     this.selectionCount = 0,
+    this.railFooter,
     required this.onUpdate,
     this.onStartCanvasColorPick,
     this.onPickLocalImage,
@@ -197,6 +198,8 @@ class _PropertyInspectorState extends State<PropertyInspector> {
           _tabButton(InspectorTab.arrange, Icons.layers_outlined, 'Arrange'),
           _tabButton(InspectorTab.slide, Icons.slideshow_outlined, 'Slide'),
           const Spacer(),
+          if (widget.railFooter != null) widget.railFooter!,
+          const SizedBox(height: 4),
           IconButton(
             icon: const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
             tooltip: 'Collapse panel',
