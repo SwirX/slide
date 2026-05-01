@@ -15,6 +15,7 @@ import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
+import 'package:window_manager/window_manager.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
@@ -50,7 +51,7 @@ class EditorPage extends StatefulWidget {
   State<EditorPage> createState() => _EditorPageState();
 }
 
-class _EditorPageState extends State<EditorPage> {
+class _EditorPageState extends State<EditorPage> with WindowListener {
   final DocumentStorage _documentStorage = DocumentStorage();
   final DeckBundleCodec _deckCodec = DeckBundleCodec();
   late final String _filePath =
@@ -108,6 +109,8 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void initState() {
     super.initState();
+    windowManager.addListener(this);
+    _preventWindowCloseWhileDirty();
     // Decks open on demand from the home screen; launching the editor alone
     // always starts a clean, untitled presentation.
     if (widget.initialPath != null) {
@@ -863,6 +866,63 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
+  Future<void> _preventWindowCloseWhileDirty() async {
+    try {
+      await windowManager.ensureInitialized();
+      await windowManager.setPreventClose(true);
+    } catch (_) {}
+  }
+
+  /// Asks what to do with unsaved edits. Returns true when it is safe to
+  /// leave the editor.
+  Future<bool> _resolveUnsavedChanges() async {
+    if (!_hasUnsavedChanges) return true;
+    if (!mounted) return false;
+    final choice = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Unsaved changes'),
+        content: Text(
+            '"${_presentation?.title ?? 'Presentation'}" has changes that are '
+            'not saved yet.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('discard'),
+            child: const Text('Discard'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop('save'),
+            child: Text(AppShortcuts.hint('save', 'Save')),
+          ),
+        ],
+      ),
+    );
+    switch (choice) {
+      case 'save':
+        await _writeDeck(_lastDeckSaveMode);
+        return !_hasUnsavedChanges;
+      case 'discard':
+        setState(() =>
+            _lastSavedState = jsonEncode(_presentation?.toJson()));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  @override
+  Future<void> onWindowClose() async {
+    final clean = await _resolveUnsavedChanges();
+    if (!clean) return;
+    await windowManager.setPreventClose(false);
+    await windowManager.destroy();
+  }
+
   Future<void> _openFromDisk() async {
     if (_filePath.endsWith('.sldeck')) {
       await _openDeckFile(_filePath);
@@ -1192,7 +1252,15 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     final multiOverlay = _buildMultiSelectionOverlay();
 
-    return CallbackShortcuts(
+    return PopScope<bool>(
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final clean = await _resolveUnsavedChanges();
+        final navigator = mounted ? Navigator.of(context) : null;
+        if (clean && navigator != null) navigator.pop(true);
+      },
+      child: CallbackShortcuts(
       bindings: {
         for (final action in ['group'])
           for (final a in AppShortcuts.activators(action)) a: _groupSelectedElements,
@@ -1987,6 +2055,7 @@ class _EditorPageState extends State<EditorPage> {
      ),
         ),
       ),
+    ),
     );
   }
 }
