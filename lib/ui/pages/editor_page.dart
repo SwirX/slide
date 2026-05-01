@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -58,6 +59,13 @@ class _EditorPageState extends State<EditorPage> {
   Timer? _previewDebounceTimer;
   bool _capturingPreview = false;
   DeckSaveMode _lastDeckSaveMode = DeckSaveMode.full;
+  String? _lastSavedState;
+
+  /// True once the document differs from the last saved copy.
+  bool get _hasUnsavedChanges {
+    if (_presentation == null || _lastSavedState == null) return false;
+    return jsonEncode(_presentation!.toJson()) != _lastSavedState;
+  }
   Presentation? _presentation;
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
@@ -440,6 +448,7 @@ class _EditorPageState extends State<EditorPage> {
           }
         });
         _history.baseline(_presentation!);
+        _lastSavedState = jsonEncode(_presentation!.toJson());
         _scheduleSlidePreviewCapture();
       });
     } else {
@@ -562,6 +571,7 @@ class _EditorPageState extends State<EditorPage> {
         importedFonts: FontLibraryService.instance.importedFonts,
       );
       if (!mounted) return;
+      _lastSavedState = jsonEncode(_presentation!.toJson());
       RecentDecksStore.instance
           .record(targetPath, _presentation!.title);
       setState(() => _lastDeckSaveMode = mode);
@@ -606,6 +616,7 @@ class _EditorPageState extends State<EditorPage> {
         _selectedElementIds.clear();
       });
       _history.baseline(_presentation!);
+      _lastSavedState = jsonEncode(_presentation!.toJson());
       _scheduleSlidePreviewCapture();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
