@@ -17,6 +17,9 @@ class PropertyInspector extends StatefulWidget {
   final Element? selectedElement;
   final int selectionCount;
 
+  /// Extra action pinned to the bottom of the tab rail (e.g. layers switch).
+  final Widget? railFooter;
+
   /// How many elements are selected; drives smart tab switching.
   final ValueChanged<Element> onUpdate;
   final void Function(bool isStroke)? onStartCanvasColorPick;
