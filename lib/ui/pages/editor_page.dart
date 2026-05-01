@@ -1953,6 +1953,15 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                       width: _isPropertiesOpen ? 264.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
+                              railFooter: IconButton(
+                                icon: const Icon(Icons.layers_outlined,
+                                    size: 18, color: Colors.white54),
+                                tooltip: 'Show Layers',
+                                onPressed: () => setState(() {
+                                  _showLayersSection = true;
+                                  _isLayersOpen = true;
+                                }),
+                              ),
                               selectionCount: _selectedElementIds.length,
                               selectedElement:
                                   (_selectedElementIds.isNotEmpty && _currentSlide != null)
