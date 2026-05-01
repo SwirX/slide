@@ -1256,9 +1256,9 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       canPop: !_hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        final navigator = Navigator.of(context);
         final clean = await _resolveUnsavedChanges();
-        final navigator = mounted ? Navigator.of(context) : null;
-        if (clean && navigator != null) navigator.pop(true);
+        if (clean && mounted) navigator.pop(true);
       },
       child: CallbackShortcuts(
       bindings: {
