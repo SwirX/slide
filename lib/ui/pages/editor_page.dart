@@ -13,6 +13,7 @@ import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
+import 'package:slide/core/services/recent_decks_store.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
@@ -39,7 +40,10 @@ import 'package:slide/ui/controllers/canvas_tool.dart';
 import 'package:slide/ui/pages/presentation_page.dart';
 
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key});
+  const EditorPage({super.key, this.initialPath});
+
+  /// Deck to open on launch; null starts a fresh untitled presentation.
+  final String? initialPath;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -48,7 +52,8 @@ class EditorPage extends StatefulWidget {
 class _EditorPageState extends State<EditorPage> {
   final DocumentStorage _documentStorage = DocumentStorage();
   final DeckBundleCodec _deckCodec = DeckBundleCodec();
-  final String _filePath = '/home/swirx/tmp/presentation.sldeck';
+  late final String _filePath =
+      widget.initialPath ?? _defaultDeckPath();
   final GlobalKey _canvasRepaintKey = GlobalKey();
   Timer? _previewDebounceTimer;
   bool _capturingPreview = false;
@@ -95,7 +100,13 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void initState() {
     super.initState();
-    _loadPresentation();
+    // Decks open on demand from the home screen; launching the editor alone
+    // always starts a clean, untitled presentation.
+    if (widget.initialPath != null) {
+      _openFromDisk();
+    } else {
+      _loadPresentation();
+    }
   }
 
   @override
@@ -551,6 +562,8 @@ class _EditorPageState extends State<EditorPage> {
         importedFonts: FontLibraryService.instance.importedFonts,
       );
       if (!mounted) return;
+      RecentDecksStore.instance
+          .record(targetPath, _presentation!.title);
       setState(() => _lastDeckSaveMode = mode);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
@@ -567,6 +580,12 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
+  static String _defaultDeckPath() {
+    final home =
+        Platform.environment['HOME'] ?? Directory.systemTemp.path;
+    return '$home/Documents/presentation.sldeck';
+  }
+
   String _withSldeckExtension(String path) {
     final dotIndex = path.lastIndexOf('.');
     final stem = dotIndex <= 0 ? path : path.substring(0, dotIndex);
@@ -577,6 +596,8 @@ class _EditorPageState extends State<EditorPage> {
     try {
       final result = await _deckCodec.readBundle(path);
       if (!mounted) return;
+      RecentDecksStore.instance
+          .record(path, result.presentation.title);
       setState(() {
         _presentation = result.presentation;
         if (_presentation!.slides.isNotEmpty) {
@@ -838,6 +859,7 @@ class _EditorPageState extends State<EditorPage> {
     }
     final loaded = await _documentStorage.load(File(_filePath));
     if (!mounted || loaded == null) return;
+    RecentDecksStore.instance.record(_filePath, loaded.title);
     setState(() {
       _presentation = loaded;
       if (_presentation!.slides.isNotEmpty) {
