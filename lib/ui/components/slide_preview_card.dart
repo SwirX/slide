@@ -36,9 +36,22 @@ class _SlidePreviewCardState extends State<SlidePreviewCard> {
   bool _hovering = false;
 
   void _showContextMenu(Offset position) {
+    // The menu anchors in overlay space, so the global tap position must be
+    // converted first or the popup drifts away from the cursor.
+    final RenderBox overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final Offset local = overlay.globalToLocal(position);
+    final Size screenSize = overlay.size;
+    const Size menuSize = Size(150, 160);
+    final Rect anchor = Rect.fromLTWH(
+      local.dx.clamp(0.0, (screenSize.width - menuSize.width).clamp(0.0, double.infinity)),
+      local.dy.clamp(0.0, (screenSize.height - menuSize.height).clamp(0.0, double.infinity)),
+      1,
+      1,
+    );
     showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(position.dx, position.dy, 10, 10),
+      position: RelativeRect.fromRect(anchor, Offset.zero & screenSize),
       items: [
         const PopupMenuItem(
           value: 'duplicate',
