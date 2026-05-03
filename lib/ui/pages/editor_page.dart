@@ -14,6 +14,7 @@ import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
+import 'package:slide/core/services/font_preferences_service.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:slide/core/utils/hex_color.dart';
@@ -1010,6 +1011,8 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         return TextElement(
           id: UniqueKey().toString(),
           text: '',
+          fontFamily:
+              FontPreferencesService.instance.defaultFamily,
           boundingBox: [start.dx, start.dy, 1, 1],
         );
       case CanvasTool.image:
