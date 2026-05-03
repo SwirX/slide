@@ -86,6 +86,7 @@ class _FontFamilyPickerState extends State<FontFamilyPicker> {
       return;
     }
     if (selected != null && selected != widget.value) {
+      FontPreferencesService.instance.recordUse(selected);
       widget.onChanged(selected);
     }
   }
