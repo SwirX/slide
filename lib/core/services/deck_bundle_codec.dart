@@ -67,7 +67,17 @@ class DeckBundleCodec {
       utf8.encode(manifestJson),
     ));
 
-    await File(targetPath).writeAsBytes(ZipEncoder().encode(archive), flush: true);
+    // Write to a sibling temp file first so a crash mid-save can never leave
+    // a truncated deck behind; only a complete archive replaces the target.
+    final target = File(targetPath);
+    final temp = File('$targetPath.tmp');
+    await temp.writeAsBytes(ZipEncoder().encode(archive), flush: true);
+    if (target.existsSync()) {
+      final backup = File('$targetPath.bak');
+      if (backup.existsSync()) backup.deleteSync();
+      await target.rename(backup.path);
+    }
+    await temp.rename(targetPath);
   }
 
   Future<DeckLoadResult> readBundle(String filePath) async {
