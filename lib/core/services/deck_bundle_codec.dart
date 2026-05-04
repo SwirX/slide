@@ -14,6 +14,16 @@ import 'package:slide/document/models/presentation.dart';
 import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
 
+/// Raised when a .sldeck file cannot be trusted or parsed.
+class DeckLoadException implements Exception {
+  final String message;
+
+  const DeckLoadException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class DeckLoadResult {
   final Presentation presentation;
   final DeckSaveMode saveMode;
@@ -81,18 +91,47 @@ class DeckBundleCodec {
   }
 
   Future<DeckLoadResult> readBundle(String filePath) async {
-    final bytes = await File(filePath).readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
+    final List<int> bytes;
+    try {
+      bytes = await File(filePath).readAsBytes();
+    } on FileSystemException catch (error) {
+      throw DeckLoadException('Cannot read deck: ${error.message}');
+    }
+
+    final Archive archive;
+    try {
+      archive = ZipDecoder().decodeBytes(bytes);
+    } catch (_) {
+      // A broken zip may still be recoverable from the .bak twin.
+      throw const DeckLoadException(
+          'This file is not a valid deck archive');
+    }
 
     final ArchiveFile? manifestFile = archive.findFile(manifestEntryName);
     if (manifestFile == null) {
-      throw const FormatException('sldeck.json is missing from archive');
+      throw const DeckLoadException('sldeck.json is missing from archive');
     }
-    final manifest = DeckManifest.fromJson(
-      jsonDecode(utf8.decode(manifestFile.content)) as Map<String, dynamic>,
-    );
 
-    final presentation = Presentation.fromJson(manifest.presentationJson);
+    final Map<String, dynamic> manifestJson;
+    try {
+      manifestJson =
+          jsonDecode(utf8.decode(manifestFile.content)) as Map<String, dynamic>;
+    } catch (_) {
+      throw const DeckLoadException('The deck manifest is corrupted');
+    }
+    final manifest = DeckManifest.fromJson(manifestJson);
+    if (manifest.presentationJson.isEmpty ||
+        !manifest.presentationJson.containsKey('slides')) {
+      throw const DeckLoadException('The deck manifest has no slides');
+    }
+
+    final Presentation presentation;
+    try {
+      presentation = Presentation.fromJson(manifest.presentationJson);
+    } catch (_) {
+      throw const DeckLoadException(
+          'Deck contents use an unreadable format');
+    }
     _restoreThumbnails(presentation, archive);
 
     if (manifest.assets.isNotEmpty) {
