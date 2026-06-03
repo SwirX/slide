@@ -608,7 +608,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     return '$stem.sldeck';
   }
 
-  Future<void> _openDeckFile(String path) async {
+  Future<void> _openDeckFile(String path, {bool isRetry = false}) async {
     try {
       final result = await _deckCodec.readBundle(path);
       if (!mounted) return;
@@ -631,10 +631,19 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
               : 'Light document loaded (${result.savedAt.toLocal()}).',
         ),
       ));
-    } on FormatException catch (_) {
+    } on DeckLoadException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('This file is not a valid .sldeck deck.'),
+      // A failed read of the main file falls back to its .bak twin once.
+      final backup = File('$path.bak');
+      if (!isRetry && backup.existsSync()) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${error.message}; trying the backup copy...'),
+        ));
+        await _openDeckFile(backup.path, isRetry: true);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Could not open deck: ${error.message}'),
       ));
     }
   }
