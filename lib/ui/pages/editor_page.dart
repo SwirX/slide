@@ -74,9 +74,6 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   final List<Element> _clipboardElements = [];
   Offset? _dragStartGlobalPosition;
   bool _isSlidesOpen = true;
-  bool _isLayersOpen = true;
-  // Which section the right sidebar currently shows.
-  bool _showLayersSection = false;
   bool _isEditingTitle = false;
   bool _isPropertiesOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
@@ -1866,81 +1863,8 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                 ),
               ),
 
-              // Element Layers Panel - right sidebar section
-              Visibility(
-                visible: _showLayersSection,
-                child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.fastOutSlowIn,
-                width: _isLayersOpen ? 194.0 : 0.0,
-                margin: const EdgeInsets.fromLTRB(0, 8, 6, 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1C1C21),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: ClipRect(
-                  child: OverflowBox(
-                    minWidth: 190.0,
-                    maxWidth: 190.0,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      width: 190.0,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding:
-                                const EdgeInsets.fromLTRB(12, 10, 4, 2),
-                            child: Row(
-                              children: [
-                                const Text('Layers',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600)),
-                                const Spacer(),
-                                IconButton(
-                                  icon: const Icon(Icons.chevron_right,
-                                      size: 16, color: Colors.grey),
-                                  tooltip: 'Hide Layers',
-                                  onPressed: () =>
-                                      setState(() => _isLayersOpen = false),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: ElementLayersPanel(
-                              elements:
-                                  _currentSlide?.elements ?? const [],
-                              selectedIds: _selectedElementIds.toList(),
-                              onSelect: (id) =>
-                                  _handleElementSelection(id),
-                              onRename: _renameElement,
-                              onReorder: _reorderElements,
-                              onDuplicate: _duplicateElementById,
-                              onDelete: _deleteElementById,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              ),
-
-              // Right Sidebar - Property Inspector section
-              Visibility(
-                visible: !_showLayersSection,
-                child: AnimatedContainer(
+              // Right Sidebar - Property Inspector (hosts layers view)
+              AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.fastOutSlowIn,
                 width: _isPropertiesOpen ? 264.0 : 44.0,
@@ -1965,14 +1889,16 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                       width: _isPropertiesOpen ? 264.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
-                              railFooter: IconButton(
-                                icon: const Icon(Icons.layers_outlined,
-                                    size: 18, color: Colors.white54),
-                                tooltip: 'Show Layers',
-                                onPressed: () => setState(() {
-                                  _showLayersSection = true;
-                                  _isLayersOpen = true;
-                                }),
+                              layersPanel: ElementLayersPanel(
+                                elements:
+                                    _currentSlide?.elements ?? const [],
+                                selectedIds: _selectedElementIds.toList(),
+                                onSelect: (id) =>
+                                    _handleElementSelection(id),
+                                onRename: _renameElement,
+                                onReorder: _reorderElements,
+                                onDuplicate: _duplicateElementById,
+                                onDelete: _deleteElementById,
                               ),
                               selectionCount: _selectedElementIds.length,
                               selectedElement:
@@ -2074,17 +2000,14 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                   icon: const Icon(Icons.layers_outlined,
                                       size: 19, color: Colors.grey),
                                   tooltip: 'Show Layers',
-                                  onPressed: () => setState(() {
-                                    _showLayersSection = true;
-                                    _isLayersOpen = true;
-                                  }),
+                                  onPressed: () =>
+                                      setState(() => _isPropertiesOpen = true),
                                 ),
                               ],
                             ),
                      ),
                    ),
                  ),
-               ),
                ),
              ],
            ),
