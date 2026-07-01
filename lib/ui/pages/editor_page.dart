@@ -1011,12 +1011,20 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     }, coalesceKey: 'create-element:${element.id}');
   }
 
+  /// Ink/fill color new elements start with so they never vanish against
+  /// the slide background (black on white slides, white on dark ones).
+  String _defaultInkColor() {
+    final hex = _currentSlide?.backgroundColorHex ?? '#FFFFFF';
+    return defaultInkColorFor(hex);
+  }
+
   Element? _newElementForDrag(Offset start, Offset current) {
     switch (_activeTool) {
       case CanvasTool.text:
         return TextElement(
           id: UniqueKey().toString(),
           text: '',
+          fillColorHex: _defaultInkColor(),
           fontFamily:
               FontPreferencesService.instance.defaultFamily,
           boundingBox: [start.dx, start.dy, 1, 1],
@@ -1030,18 +1038,23 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       case CanvasTool.circle:
       case CanvasTool.triangle:
       case CanvasTool.star:
+        final ink = _defaultInkColor();
         return ShapeElement(
           id: UniqueKey().toString(),
           shapeType: _activeTool.name,
+          fillColorHex: ink,
+          strokeColorHex: ink,
+          strokeWidth: 2.0,
           boundingBox: [start.dx, start.dy, 1, 1],
         );
       case CanvasTool.line:
       case CanvasTool.arrow:
+        final ink = _defaultInkColor();
         return ShapeElement(
           id: UniqueKey().toString(),
           shapeType: _activeTool.name,
-          fillColorHex: '#FFFFFF',
-          strokeColorHex: '#FFFFFF',
+          fillColorHex: ink,
+          strokeColorHex: ink,
           strokeWidth: 2.0,
           boundingBox: [start.dx, start.dy, current.dx - start.dx, current.dy - start.dy],
         );
@@ -1195,7 +1208,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       id: UniqueKey().toString(),
       points: normalized,
       strokeWidth: 3.0,
-      fillColorHex: '#FFFFFF',
+      fillColorHex: _defaultInkColor(),
       boundingBox: [minX, minY, width, height],
     );
   }
