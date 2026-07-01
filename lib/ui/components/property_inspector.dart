@@ -20,6 +20,9 @@ class PropertyInspector extends StatefulWidget {
   /// Extra action pinned to the bottom of the tab rail (e.g. layers switch).
   final Widget? railFooter;
 
+  /// Alternate panel body shown from the rail; typically the layers list.
+  final Widget? layersPanel;
+
   /// How many elements are selected; drives smart tab switching.
   final ValueChanged<Element> onUpdate;
   final void Function(bool isStroke)? onStartCanvasColorPick;
@@ -37,6 +40,7 @@ class PropertyInspector extends StatefulWidget {
     required this.selectedElement,
     this.selectionCount = 0,
     this.railFooter,
+    this.layersPanel,
     required this.onUpdate,
     this.onStartCanvasColorPick,
     this.onPickLocalImage,
@@ -57,6 +61,7 @@ class _PropertyInspectorState extends State<PropertyInspector> {
   InspectorTab _tab = InspectorTab.slide;
   int _lastSelectionCount = -1;
   bool _manualTabLock = false;
+  bool _layersActive = false;
 
   @override
   void didUpdateWidget(covariant PropertyInspector oldWidget) {
@@ -84,6 +89,7 @@ class _PropertyInspectorState extends State<PropertyInspector> {
         } else {
           _tab = InspectorTab.design;
         }
+        if (_layersActive && count > 0) _layersActive = false;
       });
     }
   }
@@ -182,7 +188,10 @@ class _PropertyInspectorState extends State<PropertyInspector> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: _buildPanelBody()),
+          Expanded(
+              child: _layersActive && widget.layersPanel != null
+                  ? widget.layersPanel!
+                  : _buildPanelBody()),
           _buildTabRail(),
         ],
       ),
@@ -201,12 +210,27 @@ class _PropertyInspectorState extends State<PropertyInspector> {
           _tabButton(InspectorTab.arrange, Icons.layers_outlined, 'Arrange'),
           _tabButton(InspectorTab.slide, Icons.slideshow_outlined, 'Slide'),
           const Spacer(),
+          if (widget.layersPanel != null)
+            IconButton(
+              icon: Icon(Icons.layers_outlined,
+                  size: 18,
+                  color: _layersActive ? Colors.blueAccent : Colors.white54),
+              tooltip: 'Layers',
+              onPressed: () =>
+                  setState(() => _layersActive = !_layersActive),
+            ),
           if (widget.railFooter != null) widget.railFooter!,
           const SizedBox(height: 4),
           IconButton(
             icon: const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
             tooltip: 'Collapse panel',
-            onPressed: widget.onMinimize,
+            onPressed: () {
+              if (_layersActive) {
+                setState(() => _layersActive = false);
+                return;
+              }
+              widget.onMinimize?.call();
+            },
           ),
           const SizedBox(height: 6),
         ],
