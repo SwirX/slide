@@ -17,3 +17,16 @@ bool isSameHexColor(String left, String right) {
   return left.replaceAll('#', '').toUpperCase() ==
       right.replaceAll('#', '').toUpperCase();
 }
+
+/// Perceptual brightness of a hex color (0 dark .. 1 light), using the
+/// standard relative luminance weights.
+double hexLuminance(String hex) {
+  final color = parseHexColor(hex);
+  return (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b);
+}
+
+/// Default element color that stays visible on top of [backgroundHex]:
+/// dark ink on light slides, light ink on dark slides.
+String defaultInkColorFor(String backgroundHex) {
+  return hexLuminance(backgroundHex) > 0.5 ? '#000000' : '#FFFFFF';
+}
