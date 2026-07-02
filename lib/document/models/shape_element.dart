@@ -1,7 +1,28 @@
+import 'dart:math' as math;
+
 import 'package:slide/core/constants/enums.dart';
 import 'package:slide/document/models/element.dart';
 
 class ShapeElement extends Element {
+  /// Converts legacy signed open-shape boxes (extents carried the drag
+  /// direction, drawn corner to corner) into the current canonical form:
+  /// a horizontal strip centered on the segment midpoint with the drag
+  /// angle stored separately as rotation. Returns `(box, rotationDeg)`.
+  static (List<double>, double) sanitizeOpenBox(
+      String shapeType, List<double> box, double rotation) {
+    final t = shapeType.toLowerCase();
+    if (t != 'line' && t != 'arrow') return (box, rotation);
+    final x = box[0], y = box[1], w = box[2], h = box[3];
+    // Already canonical: positive width and no more than strip thickness.
+    if (w >= 0 && h.abs() <= 4.001) return (box, rotation);
+    final length = math.sqrt(w * w + h * h);
+    final cx = x + w / 2;
+    final cy = y + h / 2;
+    if (length < 0.001) return ([cx - 0.5, cy - 1, 1.0, 2.0], 0.0);
+    final angle = math.atan2(h, w) * 180 / math.pi;
+    return ([cx - length / 2, cy - 1, length, 2.0], angle);
+  }
+
   final String shapeType;
 
   ShapeElement({
