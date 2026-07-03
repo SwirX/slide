@@ -13,7 +13,7 @@ void main() {
     test('migrates a legacy right-down drag', () {
       // Corner-to-corner: (100,100) to (300,150).
       final (box, rot) =
-          ShapeElement.sanitizeOpenBox('arrow', [100, 100, 200, 50], 0);
+          ShapeElement.sanitizeOpenBox('arrow', [100.0, 100.0, 200.0, 50.0], 0);
       final length = box[2];
       expect(length, closeTo(206.15, 0.1));
       expect(box[3], 2.0);
@@ -25,7 +25,7 @@ void main() {
     test('migrates a legacy left-up drag with negative extents', () {
       // Corner-to-corner: (300,150) back to (100,100).
       final (box, rot) =
-          ShapeElement.sanitizeOpenBox('line', [300, 150, -200, -50], 0);
+          ShapeElement.sanitizeOpenBox('line', [300.0, 150.0, -200.0, -50.0], 0);
       expect(box[2], closeTo(206.15, 0.1));
       expect(box[0] + box[2] / 2, closeTo(200, 0.01));
       expect(box[1] + 1, closeTo(125, 0.01));
