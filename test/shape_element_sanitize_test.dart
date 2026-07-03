@@ -33,8 +33,8 @@ void main() {
     });
 
     test('ignores closed shapes entirely', () {
-      const box = [10, 20, -30, -40];
-      final (out, _) = ShapeElement.sanitizeOpenBox('rectangle', box, 5);
+      const box = [10.0, 20.0, -30.0, -40.0];
+      final (out, _) = ShapeElement.sanitizeOpenBox('rectangle', box, 5.0);
       expect(out, same(box));
     });
   });
