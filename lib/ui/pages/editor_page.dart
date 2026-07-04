@@ -1019,7 +1019,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       if (b.length < 4) continue;
       final box = Rect.fromLTRB(b[0], b[1], b[0] + b[2], b[1] + b[3]);
       final intersection = box.intersect(rect);
-      final majority = intersection.hasSize &&
+      final majority = !intersection.isEmpty &&
           intersection.width * intersection.height >=
               box.width * box.height * 0.5;
       if (majority) {
