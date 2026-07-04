@@ -73,6 +73,8 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   final Set<String> _selectedElementIds = {};
   final List<Element> _clipboardElements = [];
   Offset? _dragStartGlobalPosition;
+  Offset? _marqueeStart;
+  Offset? _marqueeCurrent;
   bool _isSlidesOpen = true;
   bool _isEditingTitle = false;
   bool _isPropertiesOpen = true;
@@ -988,6 +990,26 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     return box.globalToLocal(global);
   }
 
+  void _onMarqueePanStart(DragStartDetails details) {
+    if (_activeTool != CanvasTool.select || _currentSlide == null) return;
+    setState(() {
+      _marqueeStart = _globalToCanvas(details.globalPosition);
+      _marqueeCurrent = _marqueeStart;
+    });
+  }
+
+  void _onMarqueePanUpdate(DragUpdateDetails details) {
+    if (_marqueeStart == null) return;
+    setState(() => _marqueeCurrent = _globalToCanvas(details.globalPosition));
+  }
+
+  void _onMarqueePanEnd(DragEndDetails details) {
+    setState(() {
+      _marqueeStart = null;
+      _marqueeCurrent = null;
+    });
+  }
+
   void _onCreationPanStart(DragStartDetails details) {
     if (!_activeTool.isCreationTool || _currentSlide == null) return;
     final start = _globalToCanvas(details.globalPosition);
@@ -1781,6 +1803,22 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                     key: _canvasRepaintKey,
                                     child: Stack(
                                       children: [
+                                        // Rubber-band selection bed: only
+                                        // reachable where no element sits.
+                                        Positioned.fill(
+                                          child: IgnorePointer(
+                                            ignoring:
+                                                _activeTool != CanvasTool.select,
+                                            child: GestureDetector(
+                                              behavior:
+                                                  HitTestBehavior.opaque,
+                                              onPanStart: _onMarqueePanStart,
+                                              onPanUpdate: _onMarqueePanUpdate,
+                                              onPanEnd: _onMarqueePanEnd,
+                                              child: const SizedBox.expand(),
+                                            ),
+                                          ),
+                                        ),
                                         if (_currentSlide != null)
                                           ..._currentSlide!.elements.map(
                                             (element) => ElementWidget(
@@ -1813,6 +1851,30 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                             ),
                                           ),
 
+                                        // Rubber-band rectangle preview.
+                                        if (_marqueeStart != null &&
+                                            _marqueeCurrent != null)
+                                          Positioned(
+                                            left: math.min(_marqueeStart!.dx,
+                                                _marqueeCurrent!.dx),
+                                            top: math.min(_marqueeStart!.dy,
+                                                _marqueeCurrent!.dy),
+                                            width: (_marqueeCurrent!.dx -
+                                                    _marqueeStart!.dx)
+                                                .abs(),
+                                            height: (_marqueeCurrent!.dy -
+                                                    _marqueeStart!.dy)
+                                                .abs(),
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                border: Border.all(
+                                                    color: Colors.blueAccent,
+                                                    width: 1),
+                                                color: Colors.blueAccent
+                                                    .withValues(alpha: 0.06),
+                                              ),
+                                            ),
+                                          ),
                                         // Creation layer: intercepts drags
                                         // only while a drawing tool is
                                         // armed, so select mode stays clean.
