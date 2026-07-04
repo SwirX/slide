@@ -8,9 +8,11 @@ import 'package:flutter/services.dart' show ByteData, FontLoader, rootBundle;
 import 'package:slide/document/models/deck_asset.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/presentation.dart';
+import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
 
@@ -127,7 +129,8 @@ class DeckBundleCodec {
 
     final Presentation presentation;
     try {
-      presentation = Presentation.fromJson(manifest.presentationJson);
+      presentation =
+          _migrateLegacyOpenShapes(Presentation.fromJson(manifest.presentationJson));
     } catch (_) {
       throw const DeckLoadException(
           'Deck contents use an unreadable format');
@@ -144,6 +147,23 @@ class DeckBundleCodec {
       saveMode: manifest.saveMode,
       savedAt: manifest.savedAt,
     );
+  }
+
+  /// Older saves encoded line/arrow direction as negative extents; rewrite
+  /// those into canonical strips so every archive opens with valid geometry.
+  Presentation _migrateLegacyOpenShapes(Presentation presentation) {
+    for (final slide in presentation.slides) {
+      for (var i = 0; i < slide.elements.length; i++) {
+        final element = slide.elements[i];
+        if (element is! ShapeElement) continue;
+        final (box, rotation) = ShapeElement.sanitizeOpenBox(
+            element.shapeType, element.boundingBox, element.rotation);
+        if (identical(box, element.boundingBox)) continue;
+        slide.elements[i] = element.copyWithFields(
+            boundingBox: box, rotation: rotation);
+      }
+    }
+    return presentation;
   }
 
   Future<List<DeckAsset>> _collectAssets(

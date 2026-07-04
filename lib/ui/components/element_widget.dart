@@ -219,8 +219,10 @@ class _ElementWidgetState extends State<ElementWidget> {
     final box = _getBoundingBox(widget.element);
     final double x = box[0];
     final double y = box[1];
-    final double w = box[2];
-    final double h = box[3];
+    // Degenerate extents would break Positioned and silently hide the
+    // element; clamp so at least a hairline always renders.
+    final double w = math.max(box[2], 0.5);
+    final double h = math.max(box[3], 0.5);
 
     final double rotationAngle = widget.element.rotation * (math.pi / 180.0);
     const double pad = 40.0;
