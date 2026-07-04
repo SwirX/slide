@@ -1000,11 +1000,41 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
 
   void _onMarqueePanUpdate(DragUpdateDetails details) {
     if (_marqueeStart == null) return;
-    setState(() => _marqueeCurrent = _globalToCanvas(details.globalPosition));
+    setState(() {
+      _marqueeCurrent = _globalToCanvas(details.globalPosition);
+      _applyMarqueeSelection();
+    });
+  }
+
+  /// Selects every element whose box lies at least half inside the band;
+  /// rotated elements use their untransformed bounds for hit testing.
+  void _applyMarqueeSelection() {
+    final slide = _currentSlide;
+    final start = _marqueeStart;
+    final current = _marqueeCurrent;
+    if (slide == null || start == null || current == null) return;
+    final rect = Rect.fromPoints(start, current);
+    for (final element in slide.elements) {
+      final b = element.boundingBox;
+      if (b.length < 4) continue;
+      final box = Rect.fromLTRB(b[0], b[1], b[0] + b[2], b[1] + b[3]);
+      final intersection = box.intersect(rect);
+      final majority = intersection.hasSize &&
+          intersection.width * intersection.height >=
+              box.width * box.height * 0.5;
+      if (majority) {
+        _selectedElementIds.add(element.id);
+      } else {
+        _selectedElementIds.remove(element.id);
+      }
+    }
   }
 
   void _onMarqueePanEnd(DragEndDetails details) {
     setState(() {
+      if (_marqueeStart != null && _marqueeCurrent != null) {
+        _applyMarqueeSelection();
+      }
       _marqueeStart = null;
       _marqueeCurrent = null;
     });
