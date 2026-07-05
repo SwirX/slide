@@ -350,7 +350,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
       mimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
     );
-    final XFile? file;
+    XFile? file;
     try {
       file = await openFile(acceptedTypeGroups: [imageGroup]);
     } catch (error) {
@@ -361,9 +361,10 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       return;
     }
     if (file == null || !mounted || _currentSlide == null) return;
+    final pickedPath = file.path;
     final newEl = ImageElement(
       id: UniqueKey().toString(),
-      imageUrl: file.path,
+      imageUrl: pickedPath,
       imageSource: ImageSource.file,
     );
     _mutate(() {
