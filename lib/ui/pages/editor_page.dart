@@ -312,9 +312,18 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     const XTypeGroup imageGroup = XTypeGroup(
       label: 'Images',
       extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+      mimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
     );
-    final XFile? file =
-        await openFile(acceptedTypeGroups: [imageGroup]).catchError((_) => null);
+    final XFile? file;
+    try {
+      file = await openFile(acceptedTypeGroups: [imageGroup]);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('File dialog failed: $error'),
+      ));
+      return;
+    }
     if (file == null || _currentSlide == null || !mounted) return;
 
     final int index =
@@ -335,13 +344,23 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   }
 
   Future<void> _addImageFromDisk() async {
+    // GTK portals reject bare extension filters, so advertise mime types too.
     const XTypeGroup imageGroup = XTypeGroup(
       label: 'Images',
       extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+      mimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
     );
-    final XFile? file =
-        await openFile(acceptedTypeGroups: [imageGroup]).catchError((_) => null);
-    if (file == null || _currentSlide == null) return;
+    final XFile? file;
+    try {
+      file = await openFile(acceptedTypeGroups: [imageGroup]);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('File dialog failed: $error'),
+      ));
+      return;
+    }
+    if (file == null || !mounted || _currentSlide == null) return;
     final newEl = ImageElement(
       id: UniqueKey().toString(),
       imageUrl: file.path,
@@ -349,8 +368,9 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     );
     _mutate(() {
       _currentSlide!.elements.add(newEl);
-      _selectedElementIds.clear();
-      _selectedElementIds.add(newEl.id);
+      _selectedElementIds
+        ..clear()
+        ..add(newEl.id);
     }, coalesceKey: 'add-element');
     _scheduleSlidePreviewCapture();
   }
