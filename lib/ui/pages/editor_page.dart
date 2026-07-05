@@ -1459,8 +1459,6 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                       color: _activeTool == CanvasTool.image ? Colors.blueAccent : null),
                   onSelected: (choice) {
                     switch (choice) {
-                      case 'placeholder':
-                        setState(() => _activeTool = CanvasTool.image);
                       case 'disk':
                         _addImageFromDisk();
                       case 'url':
@@ -1482,15 +1480,6 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                       child: ListTile(
                         leading: Icon(Icons.link, size: 18),
                         title: Text('Insert from URL'),
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'placeholder',
-                      child: ListTile(
-                        leading: Icon(Icons.image_outlined, size: 18),
-                        title: Text('Empty frame'),
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                       ),
