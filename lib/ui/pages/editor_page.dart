@@ -325,6 +325,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       return;
     }
     if (file == null || _currentSlide == null || !mounted) return;
+    final pickedPath = file.path;
 
     final int index =
         _currentSlide!.elements.indexWhere((e) => e.id == elementId);
@@ -335,7 +336,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _mutate(() {
       _currentSlide!.updateElement(
         target.copyWith(
-          imageUrl: file.path,
+          imageUrl: pickedPath,
           imageSource: ImageSource.file,
         ),
       );
