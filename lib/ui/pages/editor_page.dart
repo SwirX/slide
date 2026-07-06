@@ -1699,7 +1699,15 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                   ),
                                 ),
                                 Expanded(
-                                  child: ReorderableListView.builder(
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                  ReorderableListView.builder(
+                                    primary: false,
+                                    shrinkWrap: true,
+                                    physics: const NeverScrollableScrollPhysics(),
                                     buildDefaultDragHandles: false,
                                     itemCount:
                                         (_presentation?.slides.length ?? 0),
@@ -1765,8 +1773,11 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                       );
                                     },
                                   ),
+                                        _buildAddSlideCard(),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                _buildAddSlideCard(),
                               ],
                             )
                           : Column(
