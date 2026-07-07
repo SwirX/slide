@@ -1,4 +1,6 @@
 /// How an animation starts playing.
+import 'package:slide/document/models/keyframe.dart';
+
 enum AnimationTrigger {
   onSlideStart,
   withPrevious,
