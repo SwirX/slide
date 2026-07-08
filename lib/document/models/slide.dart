@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/element_animation.dart';
 
 class Slide {
   final String id;
@@ -9,13 +10,24 @@ class Slide {
   Uint8List? thumbnailBytes;
   String backgroundColorHex;
 
+  /// Ordered element animations played when the slide shows.
+  final List<ElementAnimation> animations;
+
+  /// Morph transition toggle: same-id elements lerp to their next-slide
+  /// counterparts instead of hard cutting.
+  bool morphTransition;
+  int morphDurationMs;
+
   Slide({
     required this.id,
     required this.title,
     required this.elements,
     this.thumbnailBytes,
     this.backgroundColorHex = '#FFFFFF',
-  });
+    List<ElementAnimation>? animations,
+    this.morphTransition = false,
+    this.morphDurationMs = 450,
+  }) : animations = animations ?? [];
 
   Map<String, dynamic> toJson() {
     return {
@@ -23,6 +35,9 @@ class Slide {
       'title': title,
       'backgroundColorHex': backgroundColorHex,
       'elements': elements.map((e) => e.toJson()).toList(),
+      'animations': animations.map((a) => a.toJson()).toList(),
+      'morphTransition': morphTransition,
+      'morphDurationMs': morphDurationMs,
     };
   }
 
@@ -31,6 +46,13 @@ class Slide {
       id: json['id'],
       title: json['title'],
       backgroundColorHex: json['backgroundColorHex'] ?? '#FFFFFF',
+      animations: ((json['animations'] as List?) ?? [])
+          .map((a) =>
+              ElementAnimation.fromJson(Map<String, dynamic>.from(a)))
+          .toList(),
+      morphTransition: json['morphTransition'] as bool? ?? false,
+      morphDurationMs:
+          (json['morphDurationMs'] as num?)?.toInt() ?? 450,
       elements: (json['elements'] as List)
           .map((elementJson) => Element.fromJson(elementJson))
           .toList(),

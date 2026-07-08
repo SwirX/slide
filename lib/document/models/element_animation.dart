@@ -1,6 +1,6 @@
-/// How an animation starts playing.
 import 'package:slide/document/models/keyframe.dart';
 
+/// How an animation starts playing.
 enum AnimationTrigger {
   onSlideStart,
   withPrevious,
@@ -49,7 +49,7 @@ class ElementAnimation {
         delayMs: delayMs ?? this.delayMs,
         durationMs: durationMs ?? this.durationMs,
         tracks: tracks ?? this.tracks,
-      });
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
