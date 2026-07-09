@@ -22,6 +22,7 @@ class PropertyInspector extends StatefulWidget {
 
   /// Alternate panel body shown from the rail; typically the layers list.
   final Widget? layersPanel;
+  final Widget? animationsPanel;
 
   /// How many elements are selected; drives smart tab switching.
   final ValueChanged<Element> onUpdate;
@@ -41,6 +42,7 @@ class PropertyInspector extends StatefulWidget {
     this.selectionCount = 0,
     this.railFooter,
     this.layersPanel,
+    this.animationsPanel,
     required this.onUpdate,
     this.onStartCanvasColorPick,
     this.onPickLocalImage,
@@ -62,6 +64,7 @@ class _PropertyInspectorState extends State<PropertyInspector> {
   int _lastSelectionCount = -1;
   bool _manualTabLock = false;
   bool _layersActive = false;
+  bool _animationsActive = false;
 
   @override
   void didUpdateWidget(covariant PropertyInspector oldWidget) {
@@ -189,9 +192,11 @@ class _PropertyInspectorState extends State<PropertyInspector> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-              child: _layersActive && widget.layersPanel != null
-                  ? widget.layersPanel!
-                  : _buildPanelBody()),
+              child: _animationsActive && widget.animationsPanel != null
+                  ? widget.animationsPanel!
+                  : _layersActive && widget.layersPanel != null
+                      ? widget.layersPanel!
+                      : _buildPanelBody()),
           _buildTabRail(),
         ],
       ),
@@ -210,6 +215,16 @@ class _PropertyInspectorState extends State<PropertyInspector> {
           _tabButton(InspectorTab.arrange, Icons.layers_outlined, 'Arrange'),
           _tabButton(InspectorTab.slide, Icons.slideshow_outlined, 'Slide'),
           const Spacer(),
+          if (widget.animationsPanel != null)
+            IconButton(
+              icon: Icon(Icons.movie_outlined,
+                  size: 18,
+                  color:
+                      _animationsActive ? Colors.blueAccent : Colors.white54),
+              tooltip: 'Animations',
+              onPressed: () =>
+                  setState(() => _animationsActive = !_animationsActive),
+            ),
           if (widget.layersPanel != null)
             IconButton(
               icon: Icon(Icons.layers_outlined,
@@ -225,6 +240,10 @@ class _PropertyInspectorState extends State<PropertyInspector> {
             icon: const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
             tooltip: 'Collapse panel',
             onPressed: () {
+              if (_animationsActive) {
+                setState(() => _animationsActive = false);
+                return;
+              }
               if (_layersActive) {
                 setState(() => _layersActive = false);
                 return;

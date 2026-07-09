@@ -33,7 +33,10 @@ import 'package:slide/ui/components/element_widget.dart';
 import 'package:slide/ui/components/alignment_toolbar.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/components/slide_preview_card.dart';
+import 'package:slide/ui/components/element_animations_panel.dart';
 import 'package:slide/ui/components/element_layers_panel.dart';
+import 'package:slide/document/models/element_animation.dart';
+import 'package:slide/document/models/keyframe.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
 import 'package:slide/ui/components/property_inspector.dart';
@@ -863,6 +866,71 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     if (slide == null) return;
     _mutate(() => slide.removeElement(id), coalesceKey: 'delete-element:$id');
     _selectedElementIds.remove(id);
+  }
+
+  String _selectedElementLabel() {
+    final slide = _currentSlide;
+    if (slide == null || _selectedElementIds.length != 1) return '';
+    for (final e in slide.elements) {
+      if (e.id == _selectedElementIds.first) {
+        return e.runtimeType.toString().replaceAll('Element', '').toLowerCase();
+      }
+    }
+    return '';
+  }
+
+  void _addAnimationForSelection(AnimationTrigger trigger) {
+    final slide = _currentSlide;
+    if (slide == null || _selectedElementIds.length != 1) return;
+    final elementId = _selectedElementIds.first;
+    Element? target;
+    for (final e in slide.elements) {
+      if (e.id == elementId) target = e;
+    }
+    if (target == null) return;
+    final box = target.boundingBox;
+    const dur = 500.0;
+    final anim = ElementAnimation(
+      id: 'anim-${DateTime.now().microsecondsSinceEpoch}',
+      targetElementId: elementId,
+      trigger: trigger,
+      durationMs: dur.toInt(),
+      tracks: [
+        AnimationTrack(property: 'opacity', keyframes: [
+          Keyframe(timeMs: 0, value: 0, easingId: 'easeOut'),
+          Keyframe(
+              timeMs: dur, value: 1, easingId: 'easeOut'),
+        ]),
+        AnimationTrack(property: 'y', keyframes: [
+          Keyframe(
+              timeMs: 0, value: box[1] - 40, easingId: 'easeOut'),
+          Keyframe(timeMs: dur, value: box[1], easingId: 'easeOut'),
+        ]),
+      ],
+    );
+    _mutate(() => slide.animations.add(anim),
+        coalesceKey: 'add-animation:$elementId');
+  }
+
+  void _updateAnimation(
+      String animId, ElementAnimation Function(ElementAnimation) change) {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    _mutate(() {
+      for (var i = 0; i < slide.animations.length; i++) {
+        if (slide.animations[i].id == animId) {
+          slide.animations[i] = change(slide.animations[i]);
+        }
+      }
+    }, coalesceKey: 'update-animation:$animId');
+  }
+
+  void _deleteAnimation(String animId) {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    _mutate(
+        () => slide.animations.removeWhere((a) => a.id == animId),
+        coalesceKey: 'delete-animation:$animId');
   }
 
   Widget _buildTitleEditor() {
@@ -2016,6 +2084,23 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                       width: _isPropertiesOpen ? 264.0 : 44.0,
                       child: _isPropertiesOpen
                           ? PropertyInspector(
+                              animationsPanel:
+                                  ElementAnimationsPanel(
+                                slide: _currentSlide,
+                                selectedElementId: _selectedElementIds.length == 1
+                                    ? _selectedElementIds.first
+                                    : null,
+                                selectedLabel: _selectedElementLabel(),
+                                onAddAnimation: _addAnimationForSelection,
+                                onTriggerChanged: (animId, trigger) =>
+                                    _updateAnimation(animId, (a) =>
+                                        a.copyWith(trigger: trigger)),
+                                onTimingChanged: (animId, delay, duration) =>
+                                    _updateAnimation(animId, (a) =>
+                                        a.copyWith(delayMs: delay, durationMs: duration)),
+                                onDelete: _deleteAnimation,
+                                onOpenCurveEditor: () {},
+                              ),
                               layersPanel: ElementLayersPanel(
                                 elements:
                                     _currentSlide?.elements ?? const [],
