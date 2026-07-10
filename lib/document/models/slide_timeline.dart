@@ -32,7 +32,7 @@ class SlideTimeline {
   final List<ScheduledAnimation> scheduled;
   final int totalMs;
 
-  SlideTimeline._(this.scheduled, this.totalMs);
+  const SlideTimeline(this.scheduled, this.totalMs);
 
   factory SlideTimeline.build(List<ElementAnimation> animations,
       {bool includeOnClick = true}) {
@@ -64,7 +64,7 @@ class SlideTimeline {
         if (end > total) total = end;
       }
     }
-    return SlideTimeline._(result, total);
+    return SlideTimeline(result, total);
   }
 
   /// Animations whose click trigger belongs to [elementId].
