@@ -18,6 +18,10 @@ class Slide {
   bool morphTransition;
   int morphDurationMs;
 
+  /// Manual overrides for morph pairing: element id on THIS slide maps to the
+  /// id it should morph toward on the NEXT slide.
+  final Map<String, String> morphLinks;
+
   Slide({
     required this.id,
     required this.title,
@@ -27,7 +31,9 @@ class Slide {
     List<ElementAnimation>? animations,
     this.morphTransition = false,
     this.morphDurationMs = 450,
-  }) : animations = animations ?? [];
+    Map<String, String>? morphLinks,
+  })  : animations = animations ?? [],
+        morphLinks = morphLinks ?? {};
 
   Map<String, dynamic> toJson() {
     return {
@@ -38,6 +44,7 @@ class Slide {
       'animations': animations.map((a) => a.toJson()).toList(),
       'morphTransition': morphTransition,
       'morphDurationMs': morphDurationMs,
+      'morphLinks': morphLinks,
     };
   }
 
@@ -51,6 +58,8 @@ class Slide {
               ElementAnimation.fromJson(Map<String, dynamic>.from(a)))
           .toList(),
       morphTransition: json['morphTransition'] as bool? ?? false,
+      morphLinks: ((json['morphLinks'] as Map?) ?? {})
+          .map((k, v) => MapEntry(k as String, v as String)),
       morphDurationMs:
           (json['morphDurationMs'] as num?)?.toInt() ?? 450,
       elements: (json['elements'] as List)
