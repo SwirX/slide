@@ -34,6 +34,8 @@ import 'package:slide/ui/components/alignment_toolbar.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/components/slide_preview_card.dart';
 import 'package:slide/ui/components/element_animations_panel.dart';
+import 'package:slide/ui/components/curve_manager_dialog.dart';
+import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/ui/components/element_layers_panel.dart';
 import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/keyframe.dart';
@@ -931,6 +933,42 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _mutate(
         () => slide.animations.removeWhere((a) => a.id == animId),
         coalesceKey: 'delete-animation:$animId');
+  }
+
+  void _setAnimationEasing(String animId, String easingId) {
+    final slide = _currentSlide;
+    if (slide == null) return;
+    _mutate(() {
+      for (var i = 0; i < slide.animations.length; i++) {
+        if (slide.animations[i].id != animId) continue;
+        final anim = slide.animations[i];
+        slide.animations[i] = anim.copyWith(
+          tracks: anim.tracks
+              .map((t) => AnimationTrack(
+                    property: t.property,
+                    keyframes: [
+                      if (t.keyframes.isNotEmpty) t.keyframes.first,
+                      ...t.keyframes.skip(1).map((k) => k.copyWith(easingId: easingId)),
+                    ],
+                  ))
+              .toList(),
+        );
+      }
+    }, coalesceKey: 'anim-easing:$animId:$easingId');
+  }
+
+  void _addCustomCurve(CurveDef curve) {
+    if (_presentation == null) return;
+    _mutate(() => _presentation!.customCurves.add(curve),
+        coalesceKey: 'add-curve:${curve.id}');
+  }
+
+  void _deleteCustomCurve(String curveId) {
+    if (_presentation == null) return;
+    _mutate(
+        () => _presentation!.customCurves
+            .removeWhere((c) => c.id == curveId),
+        coalesceKey: 'delete-curve:$curveId');
   }
 
   Widget _buildTitleEditor() {
@@ -2099,7 +2137,19 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                     _updateAnimation(animId, (a) =>
                                         a.copyWith(delayMs: delay, durationMs: duration)),
                                 onDelete: _deleteAnimation,
-                                onOpenCurveEditor: () {},
+                                customCurves: _presentation?.customCurves ?? const [],
+                                onEasingChanged: _setAnimationEasing,
+                                onCreateCurve: _addCustomCurve,
+                                onDeleteCurve: _deleteCustomCurve,
+                                onOpenCurveEditor: () {
+                                  if (_presentation == null) return;
+                                  CurveManagerDialog.show(
+                                    context,
+                                    customCurves: _presentation!.customCurves,
+                                    onCreate: _addCustomCurve,
+                                    onDelete: _deleteCustomCurve,
+                                  );
+                                },
                               ),
                               layersPanel: ElementLayersPanel(
                                 elements:

@@ -1,5 +1,7 @@
 import 'package:slide/document/models/slide.dart';
 
+import 'package:slide/document/models/animation_curves.dart';
+
 class Presentation {
   final String id;
   String title;
@@ -12,6 +14,9 @@ class Presentation {
   final DateTime? updatedAt;
   final String? thumbnailPath;
 
+  /// User-created easing curves shared by every slide in the deck.
+  final List<CurveDef> customCurves;
+
   Presentation({
     required this.id,
     required this.title,
@@ -23,7 +28,8 @@ class Presentation {
     this.createdAt,
     this.updatedAt,
     this.thumbnailPath,
-  });
+    List<CurveDef>? customCurves,
+  }) : customCurves = customCurves ?? [];
 
   Map<String, dynamic> toJson() {
     return {
@@ -37,6 +43,7 @@ class Presentation {
       'createdAt': createdAt?.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
       'thumbnailPath': thumbnailPath,
+      'customCurves': customCurves.map((c) => c.toJson()).toList(),
     };
   }
 
@@ -58,6 +65,9 @@ class Presentation {
           ? DateTime.parse(json['updatedAt'])
           : null,
       thumbnailPath: json['thumbnailPath'],
+      customCurves: ((json['customCurves'] as List?) ?? [])
+          .map((c) => CurveDef.fromJson(Map<String, dynamic>.from(c)))
+          .toList(),
     );
   }
 
