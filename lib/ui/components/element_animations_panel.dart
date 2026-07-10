@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/slide.dart';
 
@@ -14,6 +15,10 @@ class ElementAnimationsPanel extends StatelessWidget {
   final void Function(String animId, int delayMs, int durationMs)
       onTimingChanged;
   final ValueChanged<String> onDelete;
+  final List<CurveDef> customCurves;
+  final void Function(String animId, String easingId) onEasingChanged;
+  final ValueChanged<CurveDef> onCreateCurve;
+  final ValueChanged<String> onDeleteCurve;
   final VoidCallback onOpenCurveEditor;
 
   const ElementAnimationsPanel({
@@ -25,6 +30,10 @@ class ElementAnimationsPanel extends StatelessWidget {
     required this.onTriggerChanged,
     required this.onTimingChanged,
     required this.onDelete,
+    this.customCurves = const [],
+    required this.onEasingChanged,
+    required this.onCreateCurve,
+    required this.onDeleteCurve,
     required this.onOpenCurveEditor,
   });
 
@@ -131,6 +140,7 @@ class ElementAnimationsPanel extends StatelessWidget {
                 .toList(),
             onChanged: (t) => t == null ? null : onTriggerChanged(anim.id, t),
           ),
+          _easingRow(anim),
           Row(
             children: [
               _numBox('Delay', anim.delayMs, (v) => onTimingChanged(anim.id, v, anim.durationMs)),
@@ -140,6 +150,42 @@ class ElementAnimationsPanel extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _easingRow(ElementAnimation anim) {
+    final segments = anim.tracks.isEmpty
+        ? <String>{}
+        : anim.tracks.first.keyframes.length > 1
+            ? anim.tracks.first.keyframes.skip(1).map((k) => k.easingId).toSet()
+            : <String>{'linear'};
+    final current = segments.length == 1 ? segments.first : 'mixed';
+    return Row(
+      children: [
+        Text('Easing',
+            style: TextStyle(fontSize: 9.5, color: Colors.grey.shade500)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: DropdownButton<String>(
+            value: current,
+            isDense: true,
+            underline: const SizedBox.shrink(),
+            style: const TextStyle(fontSize: 11.5, color: Colors.white),
+            items: [
+              DropdownMenuItem(
+                  value: current, child: Text(current, style: const TextStyle(fontSize: 11.5))),
+              ...kBuiltInCurves.map((c) => DropdownMenuItem(
+                  value: c.id, child: Text(c.name, style: const TextStyle(fontSize: 11.5)))),
+              ...customCurves.map((c) => DropdownMenuItem(
+                  value: c.id, child: Text(c.name, style: const TextStyle(fontSize: 11.5)))),
+            ],
+            onChanged: (id) {
+              if (id == null || id == current || id == 'mixed') return;
+              onEasingChanged(anim.id, id);
+            },
+          ),
+        ),
+      ],
     );
   }
 
