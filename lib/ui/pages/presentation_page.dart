@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:slide/document/models/presentation.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/slide.dart';
+import 'package:slide/document/models/element_animation.dart';
+import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/element_content_view.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -17,10 +20,15 @@ class PresentationPage extends StatefulWidget {
   State<PresentationPage> createState() => _PresentationPageState();
 }
 
-class _PresentationPageState extends State<PresentationPage> {
+class _PresentationPageState extends State<PresentationPage>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_onTick);
   int _index = 0;
   bool _chromeVisible = true;
   bool _finished = false;
+  double _elapsedMs = 0;
+  final List<_ClickRun> _clickRuns = [];
+  SlideTimeline? _timeline;
 
   Slide? get _currentSlide =>
       widget.presentation.slides.isEmpty ? null : widget.presentation.slides[_index];
@@ -29,6 +37,42 @@ class _PresentationPageState extends State<PresentationPage> {
   void initState() {
     super.initState();
     _enterFullScreen();
+    _restartClock();
+  }
+
+  @override
+  void didUpdateWidget(covariant PresentationPage old) {
+    super.didUpdateWidget(old);
+  }
+
+  void _restartClock() {
+    _elapsedMs = 0;
+    _clickRuns.clear();
+    final slide = _currentSlide;
+    _timeline = slide == null
+        ? null
+        : SlideTimeline.build(slide.animations, includeOnClick: true);
+    if (_ticker.isActive) _ticker.stop();
+    if ((_timeline?.totalMs ?? 0) > 0) _ticker.start();
+  }
+
+  void _onTick(Duration elapsed) {
+    setState(() => _elapsedMs = elapsed.inMicroseconds / 1000);
+    final total = _timeline?.totalMs ?? 0;
+    var busy = _elapsedMs < total;
+    for (final r in _clickRuns) {
+      if (_elapsedMs - r.startMs < r.anim.delayMs + r.anim.durationMs) busy = true;
+    }
+    if (!busy && _ticker.isActive) _ticker.stop();
+  }
+
+  void _fireClickAnimsFor(String elementId) {
+    final tl = _timeline;
+    if (tl == null) return;
+    for (final anim in tl.clickAnimationsFor(elementId)) {
+      _clickRuns.add(_ClickRun(anim, _elapsedMs));
+    }
+    if (!_ticker.isActive) _ticker.start();
   }
 
   Future<void> _enterFullScreen() async {
@@ -61,7 +105,10 @@ class _PresentationPageState extends State<PresentationPage> {
       return;
     }
     if (_index < widget.presentation.slides.length - 1) {
-      setState(() => _index += 1);
+      setState(() {
+        _index += 1;
+        _restartClock();
+      });
     } else {
       // Past the last slide: show the closing screen.
       setState(() => _finished = true);
@@ -69,7 +116,12 @@ class _PresentationPageState extends State<PresentationPage> {
   }
 
   void _goPrevious() {
-    if (_index > 0) setState(() => _index -= 1);
+    if (_index > 0) {
+      setState(() {
+        _index -= 1;
+        _restartClock();
+      });
+    }
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -103,6 +155,55 @@ class _PresentationPageState extends State<PresentationPage> {
     return KeyEventResult.ignored;
   }
 
+
+  Map<String, ElementAnimState> _combinedStates(Slide slide, double w, double h) {
+    final tl = _timeline;
+    if (tl == null) return {};
+    final extraScheduled = <ScheduledAnimation>[
+      ...tl.scheduled.where((s) => s.animation.trigger != AnimationTrigger.onClick),
+      for (final run in _clickRuns)
+        ScheduledAnimation(run.anim, run.startMs.toInt()),
+    ];
+    var total = tl.totalMs;
+    for (final r in _clickRuns) {
+      final end = (r.startMs + r.anim.delayMs + r.anim.durationMs).toInt();
+      total = total > end ? total : end;
+    }
+    final combined = SlideTimeline(extraScheduled, total.toInt());
+    return combined.statesAt(_elapsedMs);
+  }
+
+  Widget _animatedPositioned(
+      dynamic element, ElementAnimState? st, VoidCallback onTap) {
+    final b = element.boundingBox as List<double>;
+    Widget content = ElementContentView(element: element);
+    if (st != null) {
+      if (st.rotation != null) {
+        content = Transform.rotate(angle: st.rotation!, child: content);
+      }
+      if (st.opacity != null) {
+        content = Opacity(opacity: st.opacity!.clamp(0.0, 1.0), child: content);
+      }
+      if (_hasClickAnim(element.id as String)) {
+        content = GestureDetector(onTap: onTap, child: MouseRegion(cursor: SystemMouseCursors.click, child: content));
+      }
+      return Positioned(
+        left: st.x ?? b[0],
+        top: st.y ?? b[1],
+        width: st.width ?? b[2],
+        height: st.height ?? b[3],
+        child: content,
+      );
+    }
+    if (_hasClickAnim(element.id as String)) {
+      content = GestureDetector(onTap: onTap, child: MouseRegion(cursor: SystemMouseCursors.click, child: content));
+    }
+    return Positioned(left: b[0], top: b[1], width: b[2], height: b[3], child: content);
+  }
+
+  bool _hasClickAnim(String elementId) =>
+      _timeline?.clickAnimationsFor(elementId).isNotEmpty ?? false;
+
   @override
   Widget build(BuildContext context) {
     final slide = _currentSlide;
@@ -128,18 +229,20 @@ class _PresentationPageState extends State<PresentationPage> {
                       aspectRatio: 16 / 9,
                       child: Container(
                         color: parseHexColor(slide.backgroundColorHex),
-                        child: Stack(
-                          children: [
-                            for (final element in slide.elements)
-                              Positioned(
-                                left: element.boundingBox[0],
-                                top: element.boundingBox[1],
-                                width: element.boundingBox[2],
-                                height: element.boundingBox[3],
-                                child: ElementContentView(element: element),
-                              ),
-                          ],
-                        ),
+                        child: LayoutBuilder(builder: (context, constraints) {
+                          final states =
+                              _combinedStates(slide, constraints.maxWidth, constraints.maxHeight);
+                          return Stack(
+                            children: [
+                              for (final element in slide.elements)
+                                _animatedPositioned(
+                                  element,
+                                  states[element.id],
+                                  () => _fireClickAnimsFor(element.id),
+                                ),
+                            ],
+                          );
+                        }),
                       ),
                     ),
                   )
@@ -171,6 +274,7 @@ class _PresentationPageState extends State<PresentationPage> {
     );
   }
 }
+
 
 /// Black closing screen shown after the final slide.
 class _EndCard extends StatelessWidget {
@@ -222,4 +326,11 @@ class _SlideCounterChip extends StatelessWidget {
       ),
     );
   }
+}
+
+
+class _ClickRun {
+  final ElementAnimation anim;
+  final double startMs;
+  const _ClickRun(this.anim, this.startMs);
 }
