@@ -183,6 +183,10 @@ class ElementAnimationsPanel extends StatelessWidget {
             ? anim.tracks.first.keyframes.skip(1).map((k) => k.easingId).toSet()
             : <String>{'linear'};
     final current = segments.length == 1 ? segments.first : 'mixed';
+    final knownIds = {
+      ...kBuiltInCurves.map((c) => c.id),
+      ...customCurves.map((c) => c.id),
+    };
     return Row(
       children: [
         Text('Easing',
@@ -195,8 +199,11 @@ class ElementAnimationsPanel extends StatelessWidget {
             underline: const SizedBox.shrink(),
             style: const TextStyle(fontSize: 11.5, color: Colors.white),
             items: [
-              DropdownMenuItem(
-                  value: current, child: Text(current, style: const TextStyle(fontSize: 11.5))),
+              if (!knownIds.contains(current))
+                DropdownMenuItem(
+                    value: current,
+                    child:
+                        Text(current, style: const TextStyle(fontSize: 11.5))),
               ...kBuiltInCurves.map((c) => DropdownMenuItem(
                   value: c.id, child: Text(c.name, style: const TextStyle(fontSize: 11.5)))),
               ...customCurves.map((c) => DropdownMenuItem(
