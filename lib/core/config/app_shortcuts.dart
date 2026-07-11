@@ -30,12 +30,12 @@ class AppShortcuts {
       _primaryKeys[action] ?? LogicalKeyboardKey.f1;
 
   /// All activators for an action: control variant plus meta variant.
+  /// Modifier actions never fire on the bare letter; tools use [plain].
   static List<SingleActivator> activators(String action, {bool shift = false}) {
     final k = key(action);
     return [
       SingleActivator(k, control: true, shift: shift),
       SingleActivator(k, meta: true, shift: shift),
-      if (!shift) SingleActivator(k),
     ];
   }
 

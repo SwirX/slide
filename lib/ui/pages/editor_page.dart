@@ -190,6 +190,50 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   // field anywhere (canvas or inspector) owns the primary focus, deletion
   // shortcuts must stay inert so Backspace edits text instead of destroying
   // the element being edited.
+
+  Map<ShortcutActivator, VoidCallback> _shortcutBindings() {
+    VoidCallback guard(VoidCallback action) => () {
+          if (_isTextInputActive()) return;
+          action();
+        };
+    return {
+      for (final action in ['group'])
+        for (final a in AppShortcuts.activators(action))
+          a: guard(_groupSelectedElements),
+      for (final a in AppShortcuts.activators('ungroup', shift: true))
+        a: guard(_ungroupSelectedElements),
+      for (final a in AppShortcuts.activators('save')) a: guard(_savePresentation),
+      for (final a in AppShortcuts.activators('undo')) a: guard(_undoLastChange),
+      for (final a in [
+        ...AppShortcuts.activators('redo'),
+        SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true),
+        SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true),
+      ])
+        a: guard(_redoLastChange),
+      for (final a in AppShortcuts.activators('duplicate'))
+        a: guard(_duplicateSelectedElements),
+      for (final a in AppShortcuts.activators('copy')) a: guard(_copySelectedElements),
+      for (final a in AppShortcuts.activators('paste')) a: guard(_pasteElements),
+      for (final a in AppShortcuts.activators('present')) a: guard(_startPresentation),
+      SingleActivator(LogicalKeyboardKey.arrowLeft):
+          guard(() => _nudgeSelected(-1, 0)),
+      SingleActivator(LogicalKeyboardKey.arrowRight):
+          guard(() => _nudgeSelected(1, 0)),
+      SingleActivator(LogicalKeyboardKey.arrowUp):
+          guard(() => _nudgeSelected(0, -1)),
+      SingleActivator(LogicalKeyboardKey.arrowDown):
+          guard(() => _nudgeSelected(0, 1)),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true):
+          guard(() => _nudgeSelected(-10, 0)),
+      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true):
+          guard(() => _nudgeSelected(10, 0)),
+      const SingleActivator(LogicalKeyboardKey.arrowUp, shift: true):
+          guard(() => _nudgeSelected(0, -10)),
+      const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true):
+          guard(() => _nudgeSelected(0, 10)),
+    };
+  }
+
   KeyEventResult _handleCanvasKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -1474,33 +1518,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         if (clean && mounted) navigator.pop(true);
       },
       child: CallbackShortcuts(
-      bindings: {
-        for (final action in ['group'])
-          for (final a in AppShortcuts.activators(action)) a: _groupSelectedElements,
-        for (final a in AppShortcuts.activators('ungroup', shift: true))
-          a: _ungroupSelectedElements,
-        for (final a in AppShortcuts.activators('save')) a: _savePresentation,
-        for (final a in AppShortcuts.activators('undo')) a: _undoLastChange,
-        for (final a in [
-          ...AppShortcuts.activators('redo'),
-          SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true),
-          SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true),
-        ])
-          a: _redoLastChange,
-        for (final a in AppShortcuts.activators('duplicate'))
-          a: _duplicateSelectedElements,
-        for (final a in AppShortcuts.activators('copy')) a: _copySelectedElements,
-        for (final a in AppShortcuts.activators('paste')) a: _pasteElements,
-        for (final a in AppShortcuts.activators('present')) a: _startPresentation,
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _nudgeSelected(-1, 0),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _nudgeSelected(1, 0),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _nudgeSelected(0, -1),
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _nudgeSelected(0, 1),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () => _nudgeSelected(-10, 0),
-        const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () => _nudgeSelected(10, 0),
-        const SingleActivator(LogicalKeyboardKey.arrowUp, shift: true): () => _nudgeSelected(0, -10),
-        const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true): () => _nudgeSelected(0, 10),
-      },
+      bindings: _shortcutBindings(),
             child: Focus(
         autofocus: true,
         focusNode: _canvasFocusNode,
