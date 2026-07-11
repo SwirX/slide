@@ -5,6 +5,7 @@ import 'package:slide/document/models/presentation.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/element_animation.dart';
+import 'package:slide/document/models/morph_engine.dart';
 import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/element_content_view.dart';
 import 'package:window_manager/window_manager.dart';
@@ -29,6 +30,7 @@ class _PresentationPageState extends State<PresentationPage>
   double _elapsedMs = 0;
   final List<_ClickRun> _clickRuns = [];
   SlideTimeline? _timeline;
+  _MorphRun? _morphRun;
 
   Slide? get _currentSlide =>
       widget.presentation.slides.isEmpty ? null : widget.presentation.slides[_index];
@@ -63,6 +65,11 @@ class _PresentationPageState extends State<PresentationPage>
     for (final r in _clickRuns) {
       if (_elapsedMs - r.startMs < r.anim.delayMs + r.anim.durationMs) busy = true;
     }
+    if (_morphRun != null &&
+        _elapsedMs - _morphRun!.startMs >= _morphRun!.spec.durationMs) {
+      _morphRun = null;
+    }
+    if (_morphRun != null) busy = true;
     if (!busy && _ticker.isActive) _ticker.stop();
   }
 
@@ -105,9 +112,27 @@ class _PresentationPageState extends State<PresentationPage>
       return;
     }
     if (_index < widget.presentation.slides.length - 1) {
+      final from = _currentSlide!;
+      final to = widget.presentation.slides[_index + 1];
+      _PendingMorph? pending;
+      if (from.morphTransition || to.morphTransition) {
+        final r = MorphEngine.pair(from, to);
+        pending = _PendingMorph(
+          pairs: r.pairs,
+          onlyFrom: r.onlyFrom,
+          onlyTo: r.onlyTo,
+          durationMs: from.morphDurationMs,
+        );
+      }
       setState(() {
         _index += 1;
         _restartClock();
+        _morphRun = pending == null
+            ? null
+            : _MorphRun(
+                pending,
+                0,
+              );
       });
     } else {
       // Past the last slide: show the closing screen.
@@ -204,6 +229,55 @@ class _PresentationPageState extends State<PresentationPage>
   bool _hasClickAnim(String elementId) =>
       _timeline?.clickAnimationsFor(elementId).isNotEmpty ?? false;
 
+
+  List<Widget> _morphChildren(_MorphRun run) {
+    final t =
+        (( _elapsedMs - run.startMs) / run.spec.durationMs).clamp(0.0, 1.0);
+    final kids = <Widget>[];
+    for (final pair in run.spec.pairs) {
+      final box = MorphEngine.lerpBox(
+          pair.from.boundingBox, pair.to.boundingBox, t);
+      kids.add(Positioned(
+        left: box[0],
+        top: box[1],
+        width: box[2],
+        height: box[3],
+        child: Opacity(
+          opacity: (pair.to.opacity * _fadeEdge(t)).clamp(0.0, 1.0),
+          child: ElementContentView(element: pair.to),
+        ),
+      ));
+    }
+    for (final e in run.spec.onlyFrom) {
+      kids.add(Positioned(
+        left: e.boundingBox[0],
+        top: e.boundingBox[1],
+        width: e.boundingBox[2],
+        height: e.boundingBox[3],
+        child: Opacity(
+          opacity: ((1 - t) * e.opacity).clamp(0.0, 1.0),
+          child: ElementContentView(element: e),
+        ),
+      ));
+    }
+    for (final e in run.spec.onlyTo) {
+      kids.add(Positioned(
+        left: e.boundingBox[0],
+        top: e.boundingBox[1],
+        width: e.boundingBox[2],
+        height: e.boundingBox[3],
+        child: Opacity(
+          opacity: (t * e.opacity).clamp(0.0, 1.0),
+          child: ElementContentView(element: e),
+        ),
+      ));
+    }
+    return kids;
+  }
+
+  double _fadeEdge(double t) =>
+      t < 0.15 ? Curves.easeOut.transform(t / 0.15) : 1.0;
+
   @override
   Widget build(BuildContext context) {
     final slide = _currentSlide;
@@ -233,14 +307,16 @@ class _PresentationPageState extends State<PresentationPage>
                           final states =
                               _combinedStates(slide, constraints.maxWidth, constraints.maxHeight);
                           return Stack(
-                            children: [
-                              for (final element in slide.elements)
-                                _animatedPositioned(
-                                  element,
-                                  states[element.id],
-                                  () => _fireClickAnimsFor(element.id),
-                                ),
-                            ],
+                            children: _morphRun == null
+                                ? [
+                                    for (final element in slide.elements)
+                                      _animatedPositioned(
+                                        element,
+                                        states[element.id],
+                                        () => _fireClickAnimsFor(element.id),
+                                      ),
+                                  ]
+                                : _morphChildren(_morphRun!),
                           );
                         }),
                       ),
@@ -274,7 +350,6 @@ class _PresentationPageState extends State<PresentationPage>
     );
   }
 }
-
 
 /// Black closing screen shown after the final slide.
 class _EndCard extends StatelessWidget {
@@ -333,4 +408,25 @@ class _ClickRun {
   final ElementAnimation anim;
   final double startMs;
   const _ClickRun(this.anim, this.startMs);
+}
+
+
+class _PendingMorph {
+  final List<MorphPair> pairs;
+  final List<dynamic> onlyFrom;
+  final List<dynamic> onlyTo;
+  final int durationMs;
+
+  const _PendingMorph({
+    required this.pairs,
+    required this.onlyFrom,
+    required this.onlyTo,
+    required this.durationMs,
+  });
+}
+
+class _MorphRun {
+  final _PendingMorph spec;
+  final double startMs;
+  const _MorphRun(this.spec, this.startMs);
 }

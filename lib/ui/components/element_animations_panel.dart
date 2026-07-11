@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:slide/document/models/animation_curves.dart';
+import 'package:slide/document/models/element.dart' as doc;
 import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/slide.dart';
 
@@ -19,6 +20,9 @@ class ElementAnimationsPanel extends StatelessWidget {
   final void Function(String animId, String easingId) onEasingChanged;
   final ValueChanged<CurveDef> onCreateCurve;
   final ValueChanged<String> onDeleteCurve;
+  final List<doc.Element> nextSlideElements;
+  final Map<String, String> morphLinks;
+  final void Function(String fromId, String? toId) onSetMorphLink;
   final VoidCallback onOpenCurveEditor;
 
   const ElementAnimationsPanel({
@@ -31,6 +35,9 @@ class ElementAnimationsPanel extends StatelessWidget {
     required this.onTimingChanged,
     required this.onDelete,
     this.customCurves = const [],
+    this.nextSlideElements = const [],
+    this.morphLinks = const {},
+    required this.onSetMorphLink,
     required this.onEasingChanged,
     required this.onCreateCurve,
     required this.onDeleteCurve,
@@ -97,10 +104,26 @@ class ElementAnimationsPanel extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.all(8),
-          child: OutlinedButton.icon(
-            onPressed: onOpenCurveEditor,
-            icon: const Icon(Icons.timeline, size: 16),
-            label: const Text('Curves'),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onOpenCurveEditor,
+                  icon: const Icon(Icons.timeline, size: 16),
+                  label: const Text('Curves'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: nextSlideElements.isEmpty
+                      ? null
+                      : () => _openMorphLinks(context),
+                  icon: const Icon(Icons.link, size: 16),
+                  label: const Text('Morph'),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -189,6 +212,18 @@ class ElementAnimationsPanel extends StatelessWidget {
     );
   }
 
+  void _openMorphLinks(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => _MorphLinksDialog(
+        fromElements: slide?.elements ?? const [],
+        toElements: nextSlideElements,
+        links: morphLinks,
+        onSet: onSetMorphLink,
+      ),
+    );
+  }
+
   String _targetLabel(ElementAnimation anim) {
     final el = slide?.elements.where((e) => e.id == anim.targetElementId);
     if (el == null || el.isEmpty) return '(missing element)';
@@ -237,3 +272,91 @@ class ElementAnimationsPanel extends StatelessWidget {
   }
 }
 
+
+
+/// Pairing editor: maps outgoing elements to their morph targets on the next
+/// slide; empty selection removes a manual override.
+class _MorphLinksDialog extends StatefulWidget {
+  final List<doc.Element> fromElements;
+  final List<doc.Element> toElements;
+  final Map<String, String> links;
+  final void Function(String fromId, String? toId) onSet;
+
+  const _MorphLinksDialog({
+    required this.fromElements,
+    required this.toElements,
+    required this.links,
+    required this.onSet,
+  });
+
+  @override
+  State<_MorphLinksDialog> createState() => _MorphLinksDialogState();
+}
+
+class _MorphLinksDialogState extends State<_MorphLinksDialog> {
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.grey[900],
+      title: const Text('Morph links', style: TextStyle(fontSize: 15)),
+      content: SizedBox(
+        width: 360,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Text('Match elements to morph toward on the next slide.',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+            const SizedBox(height: 8),
+            ...widget.fromElements.map((e) => _row(e)),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(doc.Element e) {
+    final current = widget.links[e.id];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              '${e.name ?? e.type.name} (${e.id.substring(0, 6)})',
+              style: const TextStyle(fontSize: 12),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: DropdownButton<String?>(
+              value: current,
+              isDense: true,
+              underline: const SizedBox.shrink(),
+              style: const TextStyle(fontSize: 11.5, color: Colors.white),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('(auto by id)')),
+                ...widget.toElements.map((t) => DropdownMenuItem(
+                      value: t.id,
+                      child: Text('${t.name ?? t.type.name} (${t.id.substring(0, 6)})',
+                          style: const TextStyle(fontSize: 11.5)),
+                    )),
+              ],
+              onChanged: (id) {
+                setState(() => widget.onSet(e.id, id));
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

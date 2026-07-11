@@ -935,6 +935,15 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         coalesceKey: 'delete-animation:$animId');
   }
 
+  List<Element> _nextSlideElements() {
+    final pres = _presentation;
+    final slide = _currentSlide;
+    if (pres == null || slide == null) return const [];
+    final i = pres.slides.indexOf(slide);
+    if (i < 0 || i >= pres.slides.length - 1) return const [];
+    return pres.slides[i + 1].elements;
+  }
+
   void _setAnimationEasing(String animId, String easingId) {
     final slide = _currentSlide;
     if (slide == null) return;
@@ -2138,6 +2147,15 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                         a.copyWith(delayMs: delay, durationMs: duration)),
                                 onDelete: _deleteAnimation,
                                 customCurves: _presentation?.customCurves ?? const [],
+                                nextSlideElements: _nextSlideElements(),
+                                morphLinks: _currentSlide?.morphLinks ?? const {},
+                                onSetMorphLink: (fromId, toId) {
+                                  if (toId == null) {
+                                    _currentSlide?.morphLinks.remove(fromId);
+                                  } else {
+                                    _currentSlide?.morphLinks[fromId] = toId;
+                                  }
+                                },
                                 onEasingChanged: _setAnimationEasing,
                                 onCreateCurve: _addCustomCurve,
                                 onDeleteCurve: _deleteCustomCurve,
