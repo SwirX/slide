@@ -847,6 +847,8 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
           id: UniqueKey().toString(),
           title: 'Slide ${_presentation!.slides.length + 1}',
           elements: [],
+          backgroundColorHex:
+              _currentSlide?.backgroundColorHex ?? '#FFFFFF',
         );
         _presentation!.slides.add(newSlide);
         _currentSlide = newSlide;
@@ -864,6 +866,9 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       elements: source.elements
           .map((element) => element.copyWithId(UniqueKey().toString()))
           .toList(),
+      backgroundColorHex: source.backgroundColorHex,
+      morphTransition: source.morphTransition,
+      morphDurationMs: source.morphDurationMs,
     );
     _mutate(() {
       final int insertAt = index + 1;
