@@ -214,26 +214,29 @@ class _PropertyInspectorState extends State<PropertyInspector> {
           _tabButton(InspectorTab.text, Icons.text_fields, 'Text'),
           _tabButton(InspectorTab.arrange, Icons.layers_outlined, 'Arrange'),
           _tabButton(InspectorTab.slide, Icons.slideshow_outlined, 'Slide'),
-          const Spacer(),
           if (widget.animationsPanel != null)
-            IconButton(
-              icon: Icon(Icons.movie_outlined,
-                  size: 18,
-                  color:
-                      _animationsActive ? Colors.blueAccent : Colors.white54),
+            _viewButton(
+              icon: Icons.movie_outlined,
               tooltip: 'Animations',
-              onPressed: () =>
-                  setState(() => _animationsActive = !_animationsActive),
+              active: _animationsActive,
+              onTap: () => setState(() {
+                final next = !_animationsActive;
+                _animationsActive = next;
+                if (next) _layersActive = false;
+              }),
             ),
           if (widget.layersPanel != null)
-            IconButton(
-              icon: Icon(Icons.layers_outlined,
-                  size: 18,
-                  color: _layersActive ? Colors.blueAccent : Colors.white54),
+            _viewButton(
+              icon: Icons.copy_all_outlined,
               tooltip: 'Layers',
-              onPressed: () =>
-                  setState(() => _layersActive = !_layersActive),
+              active: _layersActive,
+              onTap: () => setState(() {
+                final next = !_layersActive;
+                _layersActive = next;
+                if (next) _animationsActive = false;
+              }),
             ),
+          const Spacer(),
           if (widget.railFooter != null) widget.railFooter!,
           const SizedBox(height: 4),
           IconButton(
@@ -257,6 +260,46 @@ class _PropertyInspectorState extends State<PropertyInspector> {
     );
   }
 
+  Widget _viewButton({
+    required IconData icon,
+    required String tooltip,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 400),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: () {
+            if (active) {
+              widget.onMinimize?.call();
+              return;
+            }
+            onTap();
+          },
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: active ? Colors.blueAccent.withValues(alpha: 0.2) : null,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: active ? Colors.blueAccent : Colors.transparent,
+                width: 1,
+              ),
+            ),
+            child: Icon(icon,
+                size: 18,
+                color: active ? Colors.blueAccent : Colors.white54),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _tabButton(InspectorTab tab, IconData icon, String tooltip) {
     final active = _tab == tab;
     return Tooltip(
@@ -266,10 +309,18 @@ class _PropertyInspectorState extends State<PropertyInspector> {
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: InkWell(
           borderRadius: BorderRadius.circular(9),
-          onTap: () => setState(() {
-                _tab = tab;
-                _manualTabLock = true;
-              }),
+          onTap: () {
+            if (active && !_layersActive && !_animationsActive) {
+              widget.onMinimize?.call();
+              return;
+            }
+            setState(() {
+              _tab = tab;
+              _manualTabLock = true;
+              _layersActive = false;
+              _animationsActive = false;
+            });
+          },
           child: Container(
             width: 32,
             height: 32,
