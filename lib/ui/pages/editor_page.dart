@@ -197,6 +197,10 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
           action();
         };
     return {
+      // Bare letters switch tools instantly; typing anywhere wins first.
+      for (final entry in AppShortcuts.toolActions.entries)
+        AppShortcuts.plain(entry.value):
+            guard(() => _switchToolByName(entry.key)),
       for (final action in ['group'])
         for (final a in AppShortcuts.activators(action))
           a: guard(_groupSelectedElements),
@@ -232,6 +236,20 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true):
           guard(() => _nudgeSelected(0, 10)),
     };
+  }
+
+  String _toolHint(String label, String action) {
+    final k = AppShortcuts.key(action);
+    return '$label (${k.keyLabel.toUpperCase()})';
+  }
+
+  void _switchToolByName(String toolName) {
+    final match = CanvasTool.values.where((t) => t.name == toolName);
+    if (match.isEmpty) return;
+    setState(() {
+      _activeTool = match.first;
+      if (!_activeTool.isCreationTool) _resetCreationState();
+    });
   }
 
   KeyEventResult _handleCanvasKeyEvent(FocusNode node, KeyEvent event) {
@@ -1586,7 +1604,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                       const SizedBox(width: 10),
                       const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
                 IconButton(
-                  tooltip: 'Select Tool',
+                  tooltip: _toolHint('Select Tool', 'selectTool'),
                   icon: Icon(Icons.near_me,
                       size: 20,
                       color:
@@ -1594,21 +1612,21 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                   onPressed: () => setState(() => _activeTool = CanvasTool.select),
                 ),
                 IconButton(
-                  tooltip: "${AppShortcuts.hint('textTool', 'Text Tool')}: drag on canvas to place",
+                  tooltip: "${_toolHint('Text Tool', 'textTool')}: drag on canvas to place",
                   icon: Icon(Icons.title,
                       size: 20,
                       color: _activeTool == CanvasTool.text ? Colors.blueAccent : null),
                   onPressed: () => setState(() => _activeTool = CanvasTool.text),
                 ),
                 IconButton(
-                  tooltip: "${AppShortcuts.hint('penTool', 'Pen Tool')}: draw freehand",
+                  tooltip: "${_toolHint('Pen Tool', 'penTool')}: draw freehand",
                   icon: Icon(Icons.edit,
                       size: 20,
                       color: _activeTool == CanvasTool.pen ? Colors.blueAccent : null),
                   onPressed: () => setState(() => _activeTool = CanvasTool.pen),
                 ),
                 PopupMenuButton<String>(
-                  tooltip: 'Image Tools',
+                  tooltip: _toolHint('Image Tools', 'imageTool'),
                   icon: Icon(Icons.image_outlined,
                       size: 20,
                       color: _activeTool == CanvasTool.image ? Colors.blueAccent : null),
@@ -1642,7 +1660,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                   ],
                 ),
                 PopupMenuButton<String>(
-                  tooltip: "${AppShortcuts.hint('shapeTool', 'Shape Tool')}: pick one, then drag on canvas",
+                  tooltip: "${_toolHint('Shapes', 'shapeTool')} ${AppShortcuts.key('circleTool').keyLabel.toUpperCase()} ${AppShortcuts.key('triangleTool').keyLabel.toUpperCase()} ${AppShortcuts.key('starTool').keyLabel.toUpperCase()} ${AppShortcuts.key('lineTool').keyLabel.toUpperCase()} ${AppShortcuts.key('arrowTool').keyLabel.toUpperCase()}: pick one, then drag on canvas",
                   icon: Icon(Icons.rectangle_outlined,
                       size: 20,
                       color: _activeTool != CanvasTool.select &&
