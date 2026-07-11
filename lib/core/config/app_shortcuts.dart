@@ -24,6 +24,11 @@ class AppShortcuts {
     'penTool': LogicalKeyboardKey.keyP,
     'imageTool': LogicalKeyboardKey.keyI,
     'shapeTool': LogicalKeyboardKey.keyR,
+    'circleTool': LogicalKeyboardKey.keyO,
+    'triangleTool': LogicalKeyboardKey.keyY,
+    'starTool': LogicalKeyboardKey.keyW,
+    'lineTool': LogicalKeyboardKey.keyL,
+    'arrowTool': LogicalKeyboardKey.keyA,
   };
 
   static LogicalKeyboardKey key(String action) =>
@@ -41,6 +46,20 @@ class AppShortcuts {
 
   /// Plain-key activator (no modifiers), e.g. bare tool toggles.
   static SingleActivator plain(String action) => SingleActivator(key(action));
+
+  /// Tool name to registry action. Single letters switch tools instantly.
+  static const Map<String, String> toolActions = {
+    'select': 'selectTool',
+    'text': 'textTool',
+    'pen': 'penTool',
+    'image': 'imageTool',
+    'rectangle': 'shapeTool',
+    'circle': 'circleTool',
+    'triangle': 'triangleTool',
+    'star': 'starTool',
+    'line': 'lineTool',
+    'arrow': 'arrowTool',
+  };
 
   static String _keyLabel(LogicalKeyboardKey k) {
     final name = k.keyLabel;
