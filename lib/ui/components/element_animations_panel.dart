@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/document/models/element.dart' as doc;
+import 'package:slide/document/models/animation_presets.dart';
 import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/slide.dart';
 
@@ -11,7 +12,7 @@ class ElementAnimationsPanel extends StatelessWidget {
   final Slide? slide;
   final String? selectedElementId;
   final String selectedLabel;
-  final ValueChanged<AnimationTrigger> onAddAnimation;
+  final ValueChanged<String> onAddPreset;
   final void Function(String animId, AnimationTrigger trigger) onTriggerChanged;
   final void Function(String animId, int delayMs, int durationMs)
       onTimingChanged;
@@ -30,7 +31,7 @@ class ElementAnimationsPanel extends StatelessWidget {
     required this.slide,
     required this.selectedElementId,
     required this.selectedLabel,
-    required this.onAddAnimation,
+    required this.onAddPreset,
     required this.onTriggerChanged,
     required this.onTimingChanged,
     required this.onDelete,
@@ -75,14 +76,17 @@ class ElementAnimationsPanel extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              PopupMenuButton<AnimationTrigger>(
-                tooltip: 'Add animation',
+              PopupMenuButton<String>(
+                tooltip: 'Add preset animation',
                 enabled: selectedElementId != null,
                 icon: const Icon(Icons.add, size: 18),
-                onSelected: onAddAnimation,
+                onSelected: onAddPreset,
                 itemBuilder: (_) => [
-                  ...AnimationTrigger.values.map(
-                    (t) => PopupMenuItem(value: t, child: Text(t.label)),
+                  ...kAnimationPresets.map(
+                    (p) => PopupMenuItem(
+                        value: p.id,
+                        child: Text(p.label,
+                            style: const TextStyle(fontSize: 12.5))),
                   ),
                 ],
               ),

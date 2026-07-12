@@ -38,6 +38,7 @@ import 'package:slide/ui/components/curve_manager_dialog.dart';
 import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/ui/components/element_layers_panel.dart';
 import 'package:slide/document/models/element_animation.dart';
+import 'package:slide/document/models/animation_presets.dart';
 import 'package:slide/document/models/keyframe.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
@@ -948,7 +949,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     return '';
   }
 
-  void _addAnimationForSelection(AnimationTrigger trigger) {
+  void _addPresetForSelection(String presetId) {
     final slide = _currentSlide;
     if (slide == null || _selectedElementIds.length != 1) return;
     final elementId = _selectedElementIds.first;
@@ -957,28 +958,18 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       if (e.id == elementId) target = e;
     }
     if (target == null) return;
-    final box = target.boundingBox;
-    const dur = 500.0;
+    final preset =
+        kAnimationPresets.where((p) => p.id == presetId).firstOrNull;
+    if (preset == null) return;
     final anim = ElementAnimation(
       id: 'anim-${DateTime.now().microsecondsSinceEpoch}',
       targetElementId: elementId,
-      trigger: trigger,
-      durationMs: dur.toInt(),
-      tracks: [
-        AnimationTrack(property: 'opacity', keyframes: [
-          Keyframe(timeMs: 0, value: 0, easingId: 'easeOut'),
-          Keyframe(
-              timeMs: dur, value: 1, easingId: 'easeOut'),
-        ]),
-        AnimationTrack(property: 'y', keyframes: [
-          Keyframe(
-              timeMs: 0, value: box[1] - 40, easingId: 'easeOut'),
-          Keyframe(timeMs: dur, value: box[1], easingId: 'easeOut'),
-        ]),
-      ],
+      trigger: AnimationTrigger.onSlideStart,
+      durationMs: 600,
+      tracks: preset.build(target.boundingBox),
     );
     _mutate(() => slide.animations.add(anim),
-        coalesceKey: 'add-animation:$elementId');
+        coalesceKey: 'add-animation:$elementId:$presetId');
   }
 
   void _updateAnimation(
@@ -2179,7 +2170,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
                                     ? _selectedElementIds.first
                                     : null,
                                 selectedLabel: _selectedElementLabel(),
-                                onAddAnimation: _addAnimationForSelection,
+                                onAddPreset: _addPresetForSelection,
                                 onTriggerChanged: (animId, trigger) =>
                                     _updateAnimation(animId, (a) =>
                                         a.copyWith(trigger: trigger)),
