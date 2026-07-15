@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -204,7 +206,9 @@ class _PresentationPageState extends State<PresentationPage>
     Widget content = ElementContentView(element: element);
     if (st != null) {
       if (st.rotation != null) {
-        content = Transform.rotate(angle: st.rotation!, child: content);
+        // Track values are degrees, matching element.rotation.
+        content = Transform.rotate(
+            angle: st.rotation! * math.pi / 180, child: content);
       }
       if (st.opacity != null) {
         content = Opacity(opacity: st.opacity!.clamp(0.0, 1.0), child: content);

@@ -34,6 +34,10 @@ class TimelineController extends ChangeNotifier {
 
   double playheadMs = 0;
   bool playing = false;
+
+  /// True while the user is dragging the ruler or a diamond; the canvas
+  /// previews the pose under the playhead during scrubs, then snaps back.
+  bool scrubbing = false;
   double pxPerMs = 0.14;
   bool visible = false;
 
@@ -101,6 +105,16 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void beginScrub() {
+    scrubbing = true;
+    notifyListeners();
+  }
+
+  void endScrub() {
+    scrubbing = false;
+    notifyListeners();
+  }
+
   void setPlaying(bool value) {
     playing = value;
     notifyListeners();
@@ -128,6 +142,14 @@ class TimelineController extends ChangeNotifier {
     selectedAnimId = animId;
     selectedProperty = property;
     selectedKfIndex = kfIndex;
+    notifyListeners();
+  }
+
+  /// Highlights a clip without pinning any particular keyframe row.
+  void selectKeyframeless(String animId) {
+    selectedAnimId = animId;
+    selectedProperty = null;
+    selectedKfIndex = null;
     notifyListeners();
   }
 

@@ -5,48 +5,54 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:slide/core/config/app_shortcuts.dart';
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:slide/core/config/app_shortcuts.dart';
 import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
+import 'package:slide/core/services/deck_clipboard.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
 import 'package:slide/core/services/font_preferences_service.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:slide/core/utils/hex_color.dart';
+import 'package:slide/document/models/animation_curves.dart';
+import 'package:slide/document/models/animation_presets.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
-import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/keyframe.dart';
 import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/presentation.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
-import 'package:slide/ui/components/dashed_rect.dart';
-import 'package:slide/ui/components/element_widget.dart';
-import 'package:slide/ui/components/alignment_toolbar.dart';
-import 'package:slide/ui/painters/shape_painter.dart';
-import 'package:slide/ui/components/slide_preview_card.dart';
-import 'package:slide/ui/components/element_animations_panel.dart';
+import 'package:slide/document/models/element_copy.dart';
+import 'package:slide/ui/components/element_widget.dart';import 'package:slide/ui/components/alignment_toolbar.dart';
+import 'package:slide/ui/components/left_sidebar.dart';
+import 'package:slide/ui/components/right_inspector/animate_tab.dart'
+    show AnimateCallbacks;
+import 'package:slide/ui/components/right_inspector/design_tab.dart'
+    show InspectorActions;
+import 'package:slide/ui/components/right_inspector/inspector_panel.dart';
+import 'package:slide/ui/components/timeline/timeline_panel.dart';
 import 'package:slide/ui/components/curve_manager_dialog.dart';
-import 'package:slide/document/models/animation_curves.dart';
-import 'package:slide/ui/components/element_layers_panel.dart';
 import 'package:slide/document/models/element_animation.dart';
-import 'package:slide/document/models/animation_presets.dart';
-import 'package:slide/document/models/keyframe.dart';
+import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
-import 'package:slide/ui/components/property_inspector.dart';
+import 'package:slide/ui/components/element_content_view.dart';
 import 'package:slide/ui/controllers/editor_history.dart';
 import 'package:slide/ui/controllers/element_alignment.dart';
 import 'package:slide/ui/controllers/canvas_tool.dart';
+import 'package:slide/ui/controllers/timeline_controller.dart';
 import 'package:slide/ui/pages/presentation_page.dart';
+import 'package:slide/ui/theme/design.dart';
+import 'package:window_manager/window_manager.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key, this.initialPath});
@@ -58,7 +64,8 @@ class EditorPage extends StatefulWidget {
   State<EditorPage> createState() => _EditorPageState();
 }
 
-class _EditorPageState extends State<EditorPage> with WindowListener {
+class _EditorPageState extends State<EditorPage>
+    with WindowListener, SingleTickerProviderStateMixin {
   final DocumentStorage _documentStorage = DocumentStorage();
   final DeckBundleCodec _deckCodec = DeckBundleCodec();
   late final String _filePath =
@@ -68,26 +75,52 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   bool _capturingPreview = false;
   DeckSaveMode _lastDeckSaveMode = DeckSaveMode.full;
   String? _lastSavedState;
+  bool _isUntitledDeck = false;
 
   /// True once the document differs from the last saved copy.
   bool get _hasUnsavedChanges {
     if (_presentation == null || _lastSavedState == null) return false;
     return jsonEncode(_presentation!.toJson()) != _lastSavedState;
   }
+
   Presentation? _presentation;
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
-  final List<Element> _clipboardElements = [];
   Offset? _dragStartGlobalPosition;
   Offset? _marqueeStart;
   Offset? _marqueeCurrent;
-  bool _isSlidesOpen = true;
-  bool _isEditingTitle = false;
-  bool _isPropertiesOpen = true;
+  bool _isLeftOpen = true;
+  bool _isInspectorOpen = true;
   final FocusNode _canvasFocusNode = FocusNode();
   final TransformationController _zoomController = TransformationController();
   int? _middleMousePanId;
   Offset? _middleMousePanLast;
+
+  // Timeline playback.
+  late final TimelineController _timeline = TimelineController(
+    slideOf: () => _currentSlide,
+    mutate: _mutate,
+    elementOf: (id) =>
+        _currentSlide?.elements.where((e) => e.id == id).firstOrNull,
+  );
+  late final Ticker _ticker = createTicker(_onTimelineTick);
+  double? _lastTickMs;
+
+  void _onTimelineTick(Duration elapsed) {
+    if (!_timeline.playing) return;
+    final nowMs = elapsed.inMicroseconds / 1000;
+    final last = _lastTickMs ?? nowMs;
+    _lastTickMs = nowMs;
+    final delta = (nowMs - last).clamp(0.0, 120.0);
+    _timeline.tick(delta);
+  }
+
+  /// While the timeline plays or is being scrubbed, the canvas shows the
+  /// composed animation state instead of the editable scene.
+  double? get _previewTimeMs =>
+      _timeline.visible && (_timeline.playing || _timeline.scrubbing)
+          ? _timeline.playheadMs
+          : null;
 
   void _maybeStartMiddleMousePan(PointerDownEvent event) {
     if (event.buttons == kMiddleMouseButton) {
@@ -104,6 +137,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _zoomController.value = current.clone()
       ..translateByDouble(delta.dx, delta.dy, 0, 1);
   }
+
   CanvasColorSampler? _activeColorSampler;
   String? _colorPickElementId;
   bool _colorPickIsStroke = false;
@@ -118,21 +152,35 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   void initState() {
     super.initState();
     windowManager.addListener(this);
+    _timeline.addListener(_onTimelineChanged);
     _preventWindowCloseWhileDirty();
-    // Decks open on demand from the home screen; launching the editor alone
-    // always starts a clean, untitled presentation.
+    // Launching the editor always starts a clean, untitled presentation;
+    // decks come in through the home screen or File > Open.
     if (widget.initialPath != null) {
       _openFromDisk();
     } else {
-      _loadPresentation();
+      _startFreshPresentation();
+    }
+  }
+
+  /// Starts/stop the ticker as playback toggles from anywhere.
+  void _onTimelineChanged() {
+    if (_timeline.playing && !_ticker.isActive) {
+      _lastTickMs = null;
+      _ticker.start();
+    } else if (!_timeline.playing && _ticker.isActive) {
+      _ticker.stop();
+      _lastTickMs = null;
     }
   }
 
   @override
   void dispose() {
+    _ticker.dispose();
     _previewDebounceTimer?.cancel();
     _canvasFocusNode.dispose();
     _zoomController.dispose();
+    _timeline.dispose();
     super.dispose();
   }
 
@@ -187,18 +235,12 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _scheduleSlidePreviewCapture();
   }
 
-  // Bubbling handler: runs for keys no descendant consumed. When a text
-  // field anywhere (canvas or inspector) owns the primary focus, deletion
-  // shortcuts must stay inert so Backspace edits text instead of destroying
-  // the element being edited.
-
   Map<ShortcutActivator, VoidCallback> _shortcutBindings() {
     VoidCallback guard(VoidCallback action) => () {
           if (_isTextInputActive()) return;
           action();
         };
     return {
-      // Bare letters switch tools instantly; typing anywhere wins first.
       for (final entry in AppShortcuts.toolActions.entries)
         AppShortcuts.plain(entry.value):
             guard(() => _switchToolByName(entry.key)),
@@ -258,6 +300,14 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       return KeyEventResult.ignored;
     }
     if (_isTextInputActive()) return KeyEventResult.ignored;
+    if (_timeline.playing) {
+      // Space or Escape stops timeline playback first.
+      if (event.logicalKey == LogicalKeyboardKey.space ||
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        setState(() => _timeline.setPlaying(false));
+        return KeyEventResult.handled;
+      }
+    }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (_activeTool.isCreationTool) {
         setState(() => _activeTool = CanvasTool.select);
@@ -387,9 +437,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       file = await openFile(acceptedTypeGroups: [imageGroup]);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('File dialog failed: $error'),
-      ));
+      _toast('File dialog failed: $error');
       return;
     }
     if (file == null || _currentSlide == null || !mounted) return;
@@ -424,9 +472,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       file = await openFile(acceptedTypeGroups: [imageGroup]);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('File dialog failed: $error'),
-      ));
+      _toast('File dialog failed: $error');
       return;
     }
     if (file == null || !mounted || _currentSlide == null) return;
@@ -446,10 +492,10 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   }
 
   Future<void> _addImageFromUrl() async {
+    final controller = TextEditingController(text: 'https://');
     final String? url = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        final controller = TextEditingController(text: 'https://');
         return AlertDialog(
           title: const Text('Insert image from URL'),
           content: TextField(
@@ -487,6 +533,13 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _scheduleSlidePreviewCapture();
   }
 
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   void _scheduleSlidePreviewCapture() {
     _previewDebounceTimer?.cancel();
     _previewDebounceTimer = Timer(const Duration(seconds: 2), () async {
@@ -496,9 +549,14 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
 
   /// Snapshots the canvas for the slide strip. Selection chrome would leak
   /// into thumbnails, so overlays are hidden for one frame around the shot
-  /// and restored afterwards.
+  /// and restored afterwards. Never runs mid-playback: the thumbnail must
+  /// capture the resting scene.
   Future<void> _captureSlidePreview() async {
-    if (_currentSlide == null || _capturingPreview) return;
+    if (_currentSlide == null ||
+        _capturingPreview ||
+        _previewTimeMs != null) {
+      return;
+    }
     _capturingPreview = true;
     final savedSelection = List<String>.from(_selectedElementIds);
     final hadSelection = savedSelection.isNotEmpty;
@@ -528,37 +586,23 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     }
   }
 
-  void _loadPresentation() {
-    final File file = File(_filePath);
-    if (file.existsSync()) {
-      if (_filePath.endsWith('.sldeck')) {
-        _openDeckFile(_filePath);
-        return;
-      }
-      _documentStorage.load(file).then((loadedPresentation) {
-        setState(() {
-          _presentation = loadedPresentation;
-          if (_presentation != null && _presentation!.slides.isNotEmpty) {
-            _currentSlide = _presentation!.slides.first;
-          }
-        });
-        _history.baseline(_presentation!);
-        _lastSavedState = jsonEncode(_presentation!.toJson());
-        _scheduleSlidePreviewCapture();
-      });
-    } else {
-      setState(() {
-        _presentation = Presentation(
-          id: 'presentation_1',
-          title: 'New Presentation',
-          slides: [
-            Slide(id: UniqueKey().toString(), title: 'Slide 1', elements: []),
-          ],
-        );
-        _currentSlide = _presentation!.slides.first;
-      });
-      _history.baseline(_presentation!);
-    }
+  /// Starts an untitled deck from scratch (also used by File > New).
+  void _startFreshPresentation() {
+    setState(() {
+      _presentation = Presentation(
+        id: 'presentation_${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Untitled presentation',
+        slides: [
+          Slide(id: UniqueKey().toString(), title: 'Slide 1', elements: []),
+        ],
+      );
+      _currentSlide = _presentation!.slides.first;
+      _selectedElementIds.clear();
+      _isUntitledDeck = true;
+    });
+    _history.baseline(_presentation!);
+    _lastSavedState = jsonEncode(_presentation!.toJson());
+    _syncWindowTitle();
   }
 
   void _deselectAllElements() {
@@ -618,9 +662,6 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         _selectedElementIds.add(newGroupId);
       }, coalesceKey: 'group');
       _scheduleSlidePreviewCapture();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Elements grouped (Ctrl+G)')),
-      );
     }
   }
 
@@ -649,15 +690,51 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _scheduleSlidePreviewCapture();
   }
 
-  /// Saves with the remembered format (full deck by default) so plain Ctrl+S
-  /// never interrupts with a dialog.
-  void _savePresentation() async {
+  // ------------------------------------------------------------------ io
+
+  /// Saves with the remembered format so plain Ctrl+S never interrupts with
+  /// a dialog; untitled decks fall through to Save As first.
+  Future<void> _savePresentation() async {
+    if (_isUntitledDeck) {
+      await _saveAsPresentation();
+      return;
+    }
     await _writeDeck(_lastDeckSaveMode);
   }
 
-  Future<void> _writeDeck(DeckSaveMode mode) async {
+  Future<void> _saveAsPresentation() async {
     if (_presentation == null || !mounted) return;
-    final String targetPath = _withSldeckExtension(_filePath);
+    final suggestedName = (_presentation!.title.isEmpty
+            ? 'presentation'
+            : _presentation!.title)
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final location = await getSaveLocation(
+      suggestedName: '$suggestedName.sldeck',
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'Slide deck', extensions: ['sldeck']),
+      ],
+    );
+    if (location == null) return;
+    await _writeDeckTo(location.path, DeckSaveMode.full);
+    setState(() => _isUntitledDeck = false);
+  }
+
+  /// Exports honor Save As for untitled decks instead of silently writing
+  /// to the default Documents path.
+  Future<void> _exportDeck(DeckSaveMode mode) async {
+    if (_isUntitledDeck) {
+      await _saveAsPresentation();
+      return;
+    }
+    await _writeDeck(mode);
+  }
+
+  Future<void> _writeDeck(DeckSaveMode mode) async {
+    await _writeDeckTo(_withSldeckExtension(_filePath), mode);
+  }
+
+  Future<void> _writeDeckTo(String targetPath, DeckSaveMode mode) async {
+    if (_presentation == null || !mounted) return;
     try {
       await _deckCodec.writeBundle(
         _presentation!,
@@ -667,21 +744,15 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       );
       if (!mounted) return;
       _lastSavedState = jsonEncode(_presentation!.toJson());
-      RecentDecksStore.instance
-          .record(targetPath, _presentation!.title);
+      RecentDecksStore.instance.record(targetPath, _presentation!.title);
       setState(() => _lastDeckSaveMode = mode);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          mode == DeckSaveMode.full
-              ? 'Full deck saved with media, fonts and previews!'
-              : 'Light document saved (elements only)!',
-        ),
-      ));
+      _toast(mode == DeckSaveMode.full
+          ? 'Saved with media, fonts and previews'
+          : 'Light document saved (elements only)');
+      _syncWindowTitle(path: targetPath);
     } on FileSystemException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Saving failed: ${error.message}'),
-      ));
+      _toast('Saving failed: ${error.message}');
     }
   }
 
@@ -697,54 +768,209 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     return '$stem.sldeck';
   }
 
-  Future<void> _openDeckFile(String path, {bool isRetry = false}) async {
+  /// Initial launch path: adopt the deck directly, or a legacy JSON file.
+  Future<void> _openFromDisk() async {
+    if (_filePath.endsWith('.sldeck')) {
+      await _adoptLoadedDeck(_filePath);
+      return;
+    }
+    final loaded = await _documentStorage.load(File(_filePath));
+    if (!mounted || loaded == null) return;
+    RecentDecksStore.instance.record(_filePath, loaded.title);
+    setState(() {
+      _presentation = loaded;
+      if (_presentation!.slides.isNotEmpty) {
+        _currentSlide = _presentation!.slides.first;
+      }
+      _isUntitledDeck = false;
+    });
+    _history.baseline(loaded);
+    _lastSavedState = jsonEncode(loaded.toJson());
+    _syncWindowTitle();
+    _scheduleSlidePreviewCapture();
+  }
+
+  /// File > Open: native picker, then swap this window's document.
+  Future<void> _showOpenDialog() async {
+    const XTypeGroup deckGroup = XTypeGroup(
+      label: 'Slide decks',
+      extensions: ['sldeck'],
+    );
+    final XFile? file;
+    try {
+      file = await openFile(acceptedTypeGroups: [deckGroup]);
+    } catch (_) {
+      return;
+    }
+    if (file == null) return;
+    await _adoptLoadedDeck(file.path);
+  }
+
+  /// Loads [path] into this editor window, resetting history and selection.
+  Future<void> _adoptLoadedDeck(String path) async {
     try {
       final result = await _deckCodec.readBundle(path);
       if (!mounted) return;
-      RecentDecksStore.instance
-          .record(path, result.presentation.title);
+      RecentDecksStore.instance.record(path, result.presentation.title);
       setState(() {
         _presentation = result.presentation;
         if (_presentation!.slides.isNotEmpty) {
           _currentSlide = _presentation!.slides.first;
         }
         _selectedElementIds.clear();
+        _isUntitledDeck = false;
       });
       _history.baseline(_presentation!);
       _lastSavedState = jsonEncode(_presentation!.toJson());
+      _toast(result.saveMode == DeckSaveMode.full
+          ? 'Deck loaded (${result.savedAt.toLocal()}), media restored.'
+          : 'Light document loaded (${result.savedAt.toLocal()}).');
+      _syncWindowTitle(path: path);
       _scheduleSlidePreviewCapture();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          result.saveMode == DeckSaveMode.full
-              ? 'Deck loaded (${result.savedAt.toLocal()}), media restored.'
-              : 'Light document loaded (${result.savedAt.toLocal()}).',
-        ),
-      ));
     } on DeckLoadException catch (error) {
       if (!mounted) return;
       // A failed read of the main file falls back to its .bak twin once.
       final backup = File('$path.bak');
-      if (!isRetry && backup.existsSync()) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('${error.message}; trying the backup copy...'),
-        ));
-        await _openDeckFile(backup.path, isRetry: true);
+      if (backup.existsSync()) {
+        _toast('${error.message}; trying the backup copy...');
+        await _adoptLoadedDeck(backup.path);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Could not open deck: ${error.message}'),
-      ));
+      _toast('Could not open deck: ${error.message}');
     }
   }
 
+  Future<void> _newPresentation() async {
+    if (!await _resolveUnsavedChanges()) return;
+    if (!mounted) return;
+    _startFreshPresentation();
+    _toast('New presentation created');
+  }
+
+  Future<void> _preventWindowCloseWhileDirty() async {
+    try {
+      await windowManager.ensureInitialized();
+      await windowManager.setPreventClose(true);
+    } catch (_) {}
+  }
+
+  Future<void> _syncWindowTitle({String? path}) async {
+    try {
+      final name = path?.split(Platform.pathSeparator).last;
+      final dirty = _hasUnsavedChanges ? ' •' : '';
+      final title = '${_presentation?.title ?? 'Slide'}$dirty'
+          '${name != null ? ' — $name' : ''}';
+      await windowManager.setTitle(title);
+    } catch (_) {}
+  }
+
+  /// Asks what to do with unsaved edits. Returns true when it is safe to
+  /// leave the editor / throw away content.
+  Future<bool> _resolveUnsavedChanges() async {
+    if (!_hasUnsavedChanges) return true;
+    if (!mounted) return false;
+    final choice = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Unsaved changes'),
+        content: Text(
+            '"${_presentation?.title ?? 'Presentation'}" has changes that are '
+            'not saved yet.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('discard'),
+            child: const Text('Discard'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop('save'),
+            child: Text(AppShortcuts.hint('save', 'Save')),
+          ),
+        ],
+      ),
+    );
+    switch (choice) {
+      case 'save':
+        await _savePresentation();
+        return !_hasUnsavedChanges;
+      case 'discard':
+        setState(() =>
+            _lastSavedState = jsonEncode(_presentation?.toJson()));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  @override
+  Future<void> onWindowClose() async {
+    final clean = await _resolveUnsavedChanges();
+    if (!clean) return;
+    await windowManager.setPreventClose(false);
+    await windowManager.destroy();
+  }
+
+  // ------------------------------------------------------------- clipboard
+
+  Future<void> _copySelectedElements() async {
+    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
+    final picked = _currentSlide!.elements
+        .where((e) => _selectedElementIds.contains(e.id))
+        .toList();
+    final anims = _currentSlide!.animations
+        .where((a) => _selectedElementIds.contains(a.targetElementId))
+        .toList();
+    await DeckClipboard().putElements(picked, anims);
+    _toast('Copied ${picked.length} element(s) - paste works across decks');
+  }
+
+  Future<void> _pasteElements() async {
+    if (_currentSlide == null) return;
+    final payload = await DeckClipboard().read();
+    if (payload == null || !mounted) return;
+
+    if (payload.isSlides) {
+      final fresh = DeckClipboard.instantiateSlides(payload);
+      _mutate(() {
+        _presentation!.slides.addAll(fresh);
+        _currentSlide = fresh.first;
+        _selectedElementIds.clear();
+      }, coalesceKey: 'paste-slides');
+      _toast('Pasted ${fresh.length} slide(s)');
+      _scheduleSlidePreviewCapture();
+      return;
+    }
+
+    final (elements, anims, _) =
+        DeckClipboard.instantiateElements(payload);
+    _mutate(() {
+      _currentSlide!.elements.addAll(elements);
+      _currentSlide!.animations.addAll(anims);
+      _selectedElementIds.clear();
+      for (final e in elements) {
+        _selectedElementIds.add(e.id);
+      }
+    }, coalesceKey: 'paste-elements');
+    _scheduleSlidePreviewCapture();
+  }
+
+  // -------------------------------------------------------------- elements
+
   void _deleteSelectedElements() {
     if (_currentSlide == null || _selectedElementIds.isEmpty) return;
+    final doomed = _selectedElementIds.toList();
     _mutate(() {
-      for (final id in _selectedElementIds.toList()) {
+      for (final id in doomed) {
         _currentSlide!.removeElement(id);
+        _currentSlide!.animations.removeWhere((a) => a.targetElementId == id);
       }
       _selectedElementIds.clear();
     }, coalesceKey: 'delete');
+    _timeline.clearSelection();
     _scheduleSlidePreviewCapture();
   }
 
@@ -768,36 +994,6 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _scheduleSlidePreviewCapture();
   }
 
-  void _copySelectedElements() {
-    if (_currentSlide == null || _selectedElementIds.isEmpty) return;
-    _clipboardElements.clear();
-    for (final id in _selectedElementIds) {
-      final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
-      if (index != -1) {
-        _clipboardElements.add(_currentSlide!.elements[index]);
-      }
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Copied ${_clipboardElements.length} element(s)')),
-    );
-  }
-
-  void _pasteElements() {
-    if (_currentSlide == null || _clipboardElements.isEmpty) return;
-    final List<String> newIds = [];
-    _mutate(() {
-      for (final element in _clipboardElements) {
-        final newId = UniqueKey().toString();
-        final pasted = _duplicateWithOffset(element, newId, 20.0, 20.0);
-        _currentSlide!.addElement(pasted);
-        newIds.add(newId);
-      }
-      _selectedElementIds.clear();
-      _selectedElementIds.addAll(newIds);
-    }, coalesceKey: 'paste');
-    _scheduleSlidePreviewCapture();
-  }
-
   void _nudgeSelected(double dx, double dy) {
     if (_currentSlide == null || _selectedElementIds.isEmpty) return;
     _mutate(() {
@@ -805,7 +1001,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         final index = _currentSlide!.elements.indexWhere((e) => e.id == id);
         if (index != -1) {
           final e = _currentSlide!.elements[index];
-          final box = _getBoundingBox(e);
+          final box = e.boundingBox;
           final updated = _copyBox(e, [box[0] + dx, box[1] + dy, box[2], box[3]]);
           _currentSlide!.updateElement(updated);
         }
@@ -815,7 +1011,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   }
 
   Element _duplicateWithOffset(Element element, String newId, double dx, double dy) {
-    final box = _getBoundingBox(element);
+    final box = element.boundingBox;
     final newBox = [box[0] + dx, box[1] + dy, box[2], box[3]];
     if (element is TextElement) {
       return element.copyWith(boundingBox: newBox)._copyWithId(newId);
@@ -829,10 +1025,6 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     return element;
   }
 
-  List<double> _getBoundingBox(Element element) {
-    return element.boundingBox;
-  }
-
   Element _copyBox(Element element, List<double> box) {
     if (element is TextElement) return element.copyWith(boundingBox: box);
     if (element is ImageElement) return element.copyWith(boundingBox: box);
@@ -840,6 +1032,8 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     if (element is GroupElement) return element.copyWith(boundingBox: box);
     return element;
   }
+
+  // ---------------------------------------------------------------- slides
 
   void _addNewSlide() {
     if (_presentation != null) {
@@ -854,6 +1048,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         _presentation!.slides.add(newSlide);
         _currentSlide = newSlide;
       }, coalesceKey: 'add-slide');
+      _selectedElementIds.clear();
       _scheduleSlidePreviewCapture();
     }
   }
@@ -863,7 +1058,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     final Slide source = _presentation!.slides[index];
     final Slide copy = Slide(
       id: UniqueKey().toString(),
-      title: '${source.title} (copy)',
+      title: source.title,
       elements: source.elements
           .map((element) => element.copyWithId(UniqueKey().toString()))
           .toList(),
@@ -880,6 +1075,22 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       }
       _currentSlide = copy;
     }, coalesceKey: 'duplicate-slide');
+    _selectedElementIds.clear();
+    _scheduleSlidePreviewCapture();
+  }
+
+  void _deleteSlide(int index) {
+    if (_presentation == null) return;
+    _mutate(() {
+      final removed = _presentation!.slides[index];
+      _presentation!.slides.removeAt(index);
+      if (_currentSlide == removed && _presentation!.slides.isNotEmpty) {
+        _currentSlide = _presentation!.slides.first;
+      } else if (_presentation!.slides.isEmpty) {
+        _currentSlide = null;
+      }
+    }, coalesceKey: 'delete-slide');
+    _selectedElementIds.clear();
     _scheduleSlidePreviewCapture();
   }
 
@@ -903,15 +1114,6 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _scheduleSlidePreviewCapture();
   }
 
-  Element _withName(Element element, String name) {
-    if (element is TextElement) return element.copyWith(name: name);
-    if (element is ImageElement) return element.copyWith(name: name);
-    if (element is ShapeElement) return element.copyWith(name: name);
-    if (element is PenElement) return element.copyWith(name: name);
-    if (element is GroupElement) return element.copyWith(name: name);
-    return element;
-  }
-
   void _renameElement(String id, String name) {
     final element = _currentSlide?.elements.firstWhere((e) => e.id == id);
     if (element == null) return;
@@ -919,6 +1121,15 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
       () => _currentSlide?.updateElement(_withName(element, name)),
       coalesceKey: 'rename:$id',
     );
+  }
+
+  Element _withName(Element element, String name) {
+    if (element is TextElement) return element.copyWith(name: name);
+    if (element is ImageElement) return element.copyWith(name: name);
+    if (element is ShapeElement) return element.copyWith(name: name);
+    if (element is PenElement) return element.copyWith(name: name);
+    if (element is GroupElement) return element.copyWith(name: name);
+    return element;
   }
 
   void _duplicateElementById(String id) {
@@ -934,42 +1145,49 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
   void _deleteElementById(String id) {
     final slide = _currentSlide;
     if (slide == null) return;
-    _mutate(() => slide.removeElement(id), coalesceKey: 'delete-element:$id');
+    _mutate(() {
+      slide.removeElement(id);
+      slide.animations.removeWhere((a) => a.targetElementId == id);
+    }, coalesceKey: 'delete-element:$id');
     _selectedElementIds.remove(id);
+    _timeline.clearSelection();
   }
 
   String _selectedElementLabel() {
-    final slide = _currentSlide;
-    if (slide == null || _selectedElementIds.length != 1) return '';
-    for (final e in slide.elements) {
-      if (e.id == _selectedElementIds.first) {
-        return e.runtimeType.toString().replaceAll('Element', '').toLowerCase();
-      }
-    }
-    return '';
+    final element = _singleSelection;
+    if (element == null) return '';
+    return element.name?.isNotEmpty == true
+        ? element.name!
+        : element.runtimeType.toString().replaceAll('Element', '').toLowerCase();
   }
 
-  void _addPresetForSelection(String presetId) {
-    final slide = _currentSlide;
-    if (slide == null || _selectedElementIds.length != 1) return;
-    final elementId = _selectedElementIds.first;
-    Element? target;
-    for (final e in slide.elements) {
-      if (e.id == elementId) target = e;
+  Element? get _singleSelection {
+    if (_currentSlide == null || _selectedElementIds.length != 1) return null;
+    for (final e in _currentSlide!.elements) {
+      if (e.id == _selectedElementIds.first) return e;
     }
-    if (target == null) return;
+    return null;
+  }
+
+  // ------------------------------------------------------------- animations
+
+  void _applyPresetForSelection(String presetId) {
+    final slide = _currentSlide;
+    final element = _singleSelection;
+    if (slide == null || element == null) return;
     final preset =
         kAnimationPresets.where((p) => p.id == presetId).firstOrNull;
     if (preset == null) return;
     final anim = ElementAnimation(
       id: 'anim-${DateTime.now().microsecondsSinceEpoch}',
-      targetElementId: elementId,
+      targetElementId: element.id,
       trigger: AnimationTrigger.onSlideStart,
-      durationMs: 600,
-      tracks: preset.build(target.boundingBox),
+      durationMs: preset.durationMs,
+      tracks: preset.build(element.boundingBox),
     );
     _mutate(() => slide.animations.add(anim),
-        coalesceKey: 'add-animation:$elementId:$presetId');
+        coalesceKey: 'add-animation:${element.id}:$presetId');
+    _toast('${preset.label} added - press play to preview');
   }
 
   void _updateAnimation(
@@ -990,7 +1208,8 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     if (slide == null) return;
     _mutate(
         () => slide.animations.removeWhere((a) => a.id == animId),
-        coalesceKey: 'delete-animation:$animId');
+        coalesceKey: null);
+    _timeline.clearSelection();
   }
 
   List<Element> _nextSlideElements() {
@@ -1024,6 +1243,13 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     }, coalesceKey: 'anim-easing:$animId:$easingId');
   }
 
+  void _openTimelineFor(String animId) {
+    _timeline
+      ..visible = true
+      ..selectKeyframeless(animId);
+    setState(() {});
+  }
+
   void _addCustomCurve(CurveDef curve) {
     if (_presentation == null) return;
     _mutate(() => _presentation!.customCurves.add(curve),
@@ -1038,152 +1264,7 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         coalesceKey: 'delete-curve:$curveId');
   }
 
-  Widget _buildTitleEditor() {
-    return SizedBox(
-      width: 150,
-      height: 26,
-      child: TextField(
-        autofocus: true,
-        controller: TextEditingController(text: _presentation?.title ?? ''),
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: true,
-          fillColor: Colors.grey[850],
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(7),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(7),
-            borderSide: const BorderSide(color: Colors.blueAccent),
-          ),
-        ),
-        onSubmitted: (value) {
-          setState(() => _isEditingTitle = false);
-          final trimmed = value.trim();
-          if (trimmed.isNotEmpty && _presentation != null) {
-            setState(() => _presentation!.title = trimmed);
-          }
-        },
-      ),
-    );
-  }
-
-  Future<void> _preventWindowCloseWhileDirty() async {
-    try {
-      await windowManager.ensureInitialized();
-      await windowManager.setPreventClose(true);
-    } catch (_) {}
-  }
-
-  /// Asks what to do with unsaved edits. Returns true when it is safe to
-  /// leave the editor.
-  Future<bool> _resolveUnsavedChanges() async {
-    if (!_hasUnsavedChanges) return true;
-    if (!mounted) return false;
-    final choice = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Unsaved changes'),
-        content: Text(
-            '"${_presentation?.title ?? 'Presentation'}" has changes that are '
-            'not saved yet.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('cancel'),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('discard'),
-            child: const Text('Discard'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop('save'),
-            child: Text(AppShortcuts.hint('save', 'Save')),
-          ),
-        ],
-      ),
-    );
-    switch (choice) {
-      case 'save':
-        await _writeDeck(_lastDeckSaveMode);
-        return !_hasUnsavedChanges;
-      case 'discard':
-        setState(() =>
-            _lastSavedState = jsonEncode(_presentation?.toJson()));
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  @override
-  Future<void> onWindowClose() async {
-    final clean = await _resolveUnsavedChanges();
-    if (!clean) return;
-    await windowManager.setPreventClose(false);
-    await windowManager.destroy();
-  }
-
-  Future<void> _openFromDisk() async {
-    if (_filePath.endsWith('.sldeck')) {
-      await _openDeckFile(_filePath);
-      return;
-    }
-    final loaded = await _documentStorage.load(File(_filePath));
-    if (!mounted || loaded == null) return;
-    RecentDecksStore.instance.record(_filePath, loaded.title);
-    setState(() {
-      _presentation = loaded;
-      if (_presentation!.slides.isNotEmpty) {
-        _currentSlide = _presentation!.slides.first;
-      }
-    });
-    _scheduleSlidePreviewCapture();
-  }
-
-  Widget _buildAddSlideCard() {
-    return InkWell(
-      onTap: _addNewSlide,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        width: 156,
-        height: 88,
-        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-        child: CustomPaint(
-          painter: DashedRectPainter(color: Colors.blueAccent),
-          child: const Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.add, color: Colors.blueAccent, size: 20),
-                SizedBox(width: 6),
-                Text(
-                  'Add Slide',
-                  style: TextStyle(
-                    color: Colors.blueAccent,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Offset _globalToCanvas(Offset global) {
-    final RenderBox? box =
-        _canvasRepaintKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return Offset.zero;
-    return box.globalToLocal(global);
-  }
+  // ------------------------------------------------------------ canvas ops
 
   void _onMarqueePanStart(DragStartDetails details) {
     if (_activeTool != CanvasTool.select || _currentSlide == null) return;
@@ -1467,10 +1548,16 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
     _penPoints.clear();
   }
 
-
+  Offset _globalToCanvas(Offset global) {
+    final RenderBox? box =
+        _canvasRepaintKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return Offset.zero;
+    return box.globalToLocal(global);
+  }
 
   Widget? _buildMultiSelectionOverlay() {
     if (_currentSlide == null || _selectedElementIds.length < 2) return null;
+    if (_previewTimeMs != null) return null;
     double minX = double.infinity;
     double minY = double.infinity;
     double maxX = double.negativeInfinity;
@@ -1511,18 +1598,18 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         onPanEnd: (_) => _dragStartGlobalPosition = null,
         child: Container(
           decoration: BoxDecoration(
-            border: Border.all(color: Colors.blueAccent, width: 1.5),
-            color: Colors.blueAccent.withValues(alpha: 0.05),
+            border: Border.all(color: Ds.accent, width: 1.5),
+            color: Ds.accent.withValues(alpha: 0.05),
           ),
         ),
       ),
     );
   }
 
+  // ----------------------------------------------------------------- build
+
   @override
   Widget build(BuildContext context) {
-    final multiOverlay = _buildMultiSelectionOverlay();
-
     return PopScope<bool>(
       canPop: !_hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) async {
@@ -1532,809 +1619,810 @@ class _EditorPageState extends State<EditorPage> with WindowListener {
         if (clean && mounted) navigator.pop(true);
       },
       child: CallbackShortcuts(
-      bindings: _shortcutBindings(),
-            child: Focus(
-        autofocus: true,
-        focusNode: _canvasFocusNode,
-        onKeyEvent: _handleCanvasKeyEvent,
-        child: Scaffold(
-          backgroundColor: const Color(0xFF131316),
-          body: Column(
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1C1C21),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Back to home',
-                        icon: const Icon(Icons.arrow_back_ios_new, size: 16),
-                        onPressed: () =>
-                            Navigator.of(context).pushReplacementNamed('/'),
-                      ),
-                      const SizedBox(width: 4),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 150),
-                        child: _isEditingTitle ? _buildTitleEditor() : InkWell(
-                          onTap: () => setState(() => _isEditingTitle = true),
-                          borderRadius: BorderRadius.circular(6),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    _presentation?.title ?? 'Presentation',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(Icons.edit_outlined,
-                                    size: 12,
-                                    color:
-                                        Colors.white.withValues(alpha: 0.4)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
-                IconButton(
-                  tooltip: _toolHint('Select Tool', 'selectTool'),
-                  icon: Icon(Icons.near_me,
-                      size: 20,
-                      color:
-                          _activeTool == CanvasTool.select ? Colors.blueAccent : null),
-                  onPressed: () => setState(() => _activeTool = CanvasTool.select),
+        bindings: _shortcutBindings(),
+        child: Focus(
+          autofocus: true,
+          focusNode: _canvasFocusNode,
+          onKeyEvent: _handleCanvasKeyEvent,
+          child: Scaffold(
+            backgroundColor: Ds.bg,
+            body: AnimatedBuilder(
+              animation: _timeline,
+              builder: (context, _) => Column(
+                children: [
+                  _topBar(),
+                  Expanded(child: _workspaceRow()),
+                  if (_timeline.visible)
+                    TimelinePanel(
+                      controller: _timeline,
+                      labelFor: _elementLabelFor,
+                      customCurves: _presentation?.customCurves ?? const [],
+                      onSelectElement: (id) => _handleElementSelection(id),
+                      onClose: () => setState(() {
+                        _timeline.toggleVisible();
+                        _ticker.stop();
+                        _timeline.setPlaying(false);
+                      }),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _elementLabelFor(String id) {
+    final slide = _currentSlide;
+    if (slide == null) return '(missing)';
+    for (final e in slide.elements) {
+      if (e.id == id) {
+        if (e.name?.trim().isNotEmpty == true) return e.name!;
+        final type = e.type.name;
+        return type[0].toUpperCase() + type.substring(1);
+      }
+    }
+    return '(missing)';
+  }
+
+  // ---------------------------------------------------------------- topbar
+
+  Widget _topBar() {
+    final fileName = _isUntitledDeck
+        ? null
+        : _filePath.split(Platform.pathSeparator).last;
+    return Container(
+      height: 44,
+      decoration: const BoxDecoration(
+        color: Ds.panel,
+        border: Border(bottom: BorderSide(color: Ds.hairline)),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 12),
+
+          // File cluster.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _showFileMenu,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Ds.rSm),
+                  border: Border.all(color: Ds.hairline),
                 ),
-                IconButton(
-                  tooltip: "${_toolHint('Text Tool', 'textTool')}: drag on canvas to place",
-                  icon: Icon(Icons.title,
-                      size: 20,
-                      color: _activeTool == CanvasTool.text ? Colors.blueAccent : null),
-                  onPressed: () => setState(() => _activeTool = CanvasTool.text),
-                ),
-                IconButton(
-                  tooltip: "${_toolHint('Pen Tool', 'penTool')}: draw freehand",
-                  icon: Icon(Icons.edit,
-                      size: 20,
-                      color: _activeTool == CanvasTool.pen ? Colors.blueAccent : null),
-                  onPressed: () => setState(() => _activeTool = CanvasTool.pen),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: _toolHint('Image Tools', 'imageTool'),
-                  icon: Icon(Icons.image_outlined,
-                      size: 20,
-                      color: _activeTool == CanvasTool.image ? Colors.blueAccent : null),
-                  onSelected: (choice) {
-                    switch (choice) {
-                      case 'disk':
-                        _addImageFromDisk();
-                      case 'url':
-                        _addImageFromUrl();
-                    }
-                  },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(
-                      value: 'disk',
-                      child: ListTile(
-                        leading: Icon(Icons.folder_open, size: 18),
-                        title: Text('Upload from disk'),
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: Ds.accent,
+                        borderRadius: BorderRadius.circular(3),
                       ),
                     ),
-                    PopupMenuItem(
-                      value: 'url',
-                      child: ListTile(
-                        leading: Icon(Icons.link, size: 18),
-                        title: Text('Insert from URL'),
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
+                    const SizedBox(width: 8),
+                    Text('File', style: Ds.valueDim),
                   ],
                 ),
-                PopupMenuButton<String>(
-                  tooltip: "${_toolHint('Shapes', 'shapeTool')} ${AppShortcuts.key('circleTool').keyLabel.toUpperCase()} ${AppShortcuts.key('triangleTool').keyLabel.toUpperCase()} ${AppShortcuts.key('starTool').keyLabel.toUpperCase()} ${AppShortcuts.key('lineTool').keyLabel.toUpperCase()} ${AppShortcuts.key('arrowTool').keyLabel.toUpperCase()}: pick one, then drag on canvas",
-                  icon: Icon(Icons.rectangle_outlined,
-                      size: 20,
-                      color: _activeTool != CanvasTool.select &&
-                              _activeTool != CanvasTool.text &&
-                              _activeTool != CanvasTool.image &&
-                              _activeTool != CanvasTool.pen
-                          ? Colors.blueAccent
-                          : null),
-                  onSelected: (shapeType) {
-                    setState(() => _activeTool = CanvasTool.values
-                        .firstWhere((tool) => tool.name == shapeType));
-                  },
-                  itemBuilder: (context) => [
-                    for (final type in const [
-                      'rectangle', 'circle', 'triangle', 'star', 'line', 'arrow'
-                    ])
-                      PopupMenuItem(
-                        value: type,
-                        child: Row(
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          // Title + dirty marker + filename.
+          _TitleChip(
+            title: _presentation?.title ?? 'Presentation',
+            dirty: _hasUnsavedChanges,
+            fileName: fileName,
+            onChanged: (t) {
+              setState(() {
+                if (t.trim().isEmpty) return;
+                _presentation!.title = t.trim();
+              });
+              _syncWindowTitle();
+            },
+          ),
+
+          const Spacer(),
+
+          // Tools cluster.
+          _toolButton(Icons.near_me_rounded, _toolHint('Select', 'selectTool'),
+              _activeTool == CanvasTool.select,
+              () => setState(() => _activeTool = CanvasTool.select)),
+          _toolButton(Icons.title_rounded, _toolHint('Text', 'textTool'),
+              _activeTool == CanvasTool.text,
+              () => setState(() => _activeTool = CanvasTool.text)),
+          _toolButton(Icons.gesture_rounded, _toolHint('Pen', 'penTool'),
+              _activeTool == CanvasTool.pen,
+              () => setState(() => _activeTool = CanvasTool.pen)),
+          _toolButton(Icons.image_outlined, _toolHint('Image', 'imageTool'),
+              _activeTool == CanvasTool.image, _showImageMenu),
+          _shapeToolButton(),
+
+          const SizedBox(width: 6),
+          const Hairline(vertical: true),
+          const SizedBox(width: 6),
+
+          GhostIconButton(
+            icon: Icons.undo_rounded,
+            tooltip: AppShortcuts.hint('undo', 'Undo'),
+            onTap: _history.canUndo ? _undoLastChange : null,
+          ),
+          GhostIconButton(
+            icon: Icons.redo_rounded,
+            tooltip: AppShortcuts.hint('redo', 'Redo'),
+            onTap: _history.canRedo ? _redoLastChange : null,
+          ),
+          GhostIconButton(
+            icon: Icons.animation_rounded,
+            tooltip: 'Toggle keyframe timeline',
+            active: _timeline.visible,
+            onTap: () => setState(() {
+              _timeline.toggleVisible();
+              if (!_timeline.visible) {
+                _ticker.stop();
+                _timeline.setPlaying(false);
+              }
+            }),
+          ),
+
+          const SizedBox(width: 6),
+          const Hairline(vertical: true),
+          const SizedBox(width: 10),
+
+          PrimaryButton(
+            label: 'Present',
+            icon: Icons.play_arrow_rounded,
+            onTap: _startPresentation,
+            color: Ds.play,
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolButton(
+      IconData icon, String tip, bool active, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: GhostIconButton(
+        icon: icon,
+        tooltip: tip,
+        size: 30,
+        iconSize: 17,
+        active: active,
+        onTap: onTap,
+      ),
+    );
+  }
+
+  bool get _shapeToolActive =>
+      _activeTool != CanvasTool.select &&
+      _activeTool != CanvasTool.text &&
+      _activeTool != CanvasTool.image &&
+      _activeTool != CanvasTool.pen;
+
+  Widget _shapeToolButton() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: GhostIconButton(
+        icon: Icons.crop_square_rounded,
+        tooltip: '${_toolHint('Shapes', 'shapeTool')} — O circle, W star, '
+            'L line, A arrow',
+        size: 30,
+        iconSize: 17,
+        active: _shapeToolActive,
+        onTap: _showShapeMenu,
+      ),
+    );
+  }
+
+  Future<void> _showShapeMenu() async {
+    const shapes = [
+      ('rectangle', 'Rectangle'),
+      ('circle', 'Circle'),
+      ('triangle', 'Triangle'),
+      ('star', 'Star'),
+      ('line', 'Line'),
+      ('arrow', 'Arrow'),
+    ];
+    final RenderBox box =
+        (context.findRenderObject()! as RenderBox);
+    final picked = await showDsMenu<String>(
+      context: context,
+      position: box.localToGlobal(const Offset(430, 40)),
+      entries: [
+        for (final s in shapes)
+          MenuEntry(s.$1, s.$2,
+              icon: s.$1 == 'line'
+                  ? Icons.horizontal_rule
+                  : s.$1 == 'arrow'
+                      ? Icons.arrow_forward_rounded
+                      : Icons.crop_square_rounded),
+      ],
+    );
+    if (picked != null) _switchToolByName(picked);
+  }
+
+  Future<void> _showImageMenu() async {
+    final RenderBox box = context.findRenderObject()! as RenderBox;
+    final picked = await showDsMenu<String>(
+      context: context,
+      position: box.localToGlobal(const Offset(400, 40)),
+      entries: const [
+        MenuEntry('disk', 'Upload from disk',
+            icon: Icons.folder_open_outlined),
+        MenuEntry('url', 'Insert from URL', icon: Icons.link_rounded),
+      ],
+    );
+    switch (picked) {
+      case 'disk':
+        _addImageFromDisk();
+      case 'url':
+        _addImageFromUrl();
+    }
+  }
+
+  Future<void> _showFileMenu() async {
+    final RenderBox box = context.findRenderObject()! as RenderBox;
+    final picked = await showDsMenu<String>(
+      context: context,
+      position: box.localToGlobal(const Offset(16, 42)),
+      width: 230,
+      entries: [
+        MenuEntry('new', 'New presentation',
+            icon: Icons.note_add_outlined),
+        MenuEntry('open', 'Open…', icon: Icons.folder_open_outlined),
+        MenuEntry('save', AppShortcuts.hint('save', 'Save'),
+            icon: Icons.save_outlined),
+        MenuEntry('saveAs', 'Save as…',
+            icon: Icons.drive_file_rename_outline),
+        const MenuBreak(),
+        MenuEntry('full', 'Export full deck (media+fonts)',
+            icon: Icons.folder_zip_outlined),
+        MenuEntry('light', 'Export light document',
+            icon: Icons.description_outlined),
+      ],
+    );
+    switch (picked) {
+      case 'new':
+        _newPresentation();
+      case 'open':
+        _showOpenDialog();
+      case 'save':
+        _savePresentation();
+      case 'saveAs':
+        _saveAsPresentation();
+      case 'full':
+        _exportDeck(DeckSaveMode.full);
+      case 'light':
+        _exportDeck(DeckSaveMode.light);
+    }
+  }
+
+  // ------------------------------------------------------------- workspace
+
+  Widget _workspaceRow() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // ------------------------------------------------------ left panel
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          width: _isLeftOpen ? 236.0 : 46.0,
+          margin: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+          decoration: BoxDecoration(
+            color: Ds.panel,
+            borderRadius: BorderRadius.circular(Ds.rLg),
+            border: Border.all(color: Ds.hairline),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(Ds.rLg),
+            child: _isLeftOpen
+                ? LeftSidebar(data: _leftData(), onCollapse: _collapseLeft)
+                : LeftSidebarRail(onExpand: () => setState(() => _isLeftOpen = true)),
+          ),
+        ),
+
+        // ---------------------------------------------------------- canvas
+        Expanded(
+          child: Stack(
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _deselectAllElements,
+                child: Container(
+                  color: Colors.transparent,
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  child: Listener(
+                    onPointerDown: _maybeStartMiddleMousePan,
+                    onPointerMove: _updateMiddleMousePan,
+                    onPointerUp: (_) => _middleMousePanId = null,
+                    onPointerCancel: (_) => _middleMousePanId = null,
+                    child: InteractiveViewer(
+                      transformationController: _zoomController,
+                      minScale: ZoomHud.minScale,
+                      maxScale: ZoomHud.maxScale,
+                      panEnabled: false,
+                      constrained: false,
+                      alignment: Alignment.topLeft,
+                      clipBehavior: Clip.none,
+                      child: SizedBox(
+                        width: 1600,
+                        height: 900,
+                        child: Stack(
+                          clipBehavior: Clip.none,
                           children: [
-                            SizedBox(
-                              width: 26,
-                              height: 20,
-                              child: CustomPaint(
-                                painter: ShapePainter(
-                                  shapeType: type,
-                                  fillColor: Colors.white70,
-                                  strokeColor: Colors.white70,
-                                  strokeWidth:
-                                      type == 'line' || type == 'arrow' ? 2 : 0,
-                                  cornerRadius: 2,
+                            Center(
+                              child: AspectRatio(
+                                aspectRatio: 16 / 9,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: parseHexColor(
+                                        _currentSlide?.backgroundColorHex ??
+                                            '#FFFFFF'),
+                                    borderRadius: BorderRadius.circular(6),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x59000000),
+                                        blurRadius: 18,
+                                        offset: Offset(0, 8),
+                                      ),
+                                    ],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: RepaintBoundary(
+                                      key: _canvasRepaintKey,
+                                      child: _canvasStack(),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              type[0].toUpperCase() + type.substring(1),
-                              style: const TextStyle(fontSize: 13),
                             ),
                           ],
                         ),
                       ),
-                  ],
-                ),
-
-                IconButton(
-                  tooltip: AppShortcuts.hint('undo', 'Undo'),
-                  icon: const Icon(Icons.undo, size: 20),
-                  onPressed: _history.canUndo ? _undoLastChange : null,
-                ),
-                IconButton(
-                  tooltip: AppShortcuts.hint('redo', 'Redo'),
-                  icon: const Icon(Icons.redo, size: 20),
-                  onPressed: _history.canRedo ? _redoLastChange : null,
-                ),
-
-                      const VerticalDivider(width: 14, thickness: 1, indent: 10, endIndent: 10),
-                IconButton(
-                  tooltip: AppShortcuts.hint('present', 'Present full screen'),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 22, color: Colors.greenAccent),
-                  onPressed: _startPresentation,
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'File',
-                  icon: const Icon(Icons.folder_outlined, size: 20),
-                  onSelected: (choice) {
-                    switch (choice) {
-                      case 'save':
-                        _savePresentation();
-                      case 'save-full':
-                        _writeDeck(DeckSaveMode.full);
-                      case 'save-light':
-                        _writeDeck(DeckSaveMode.light);
-                      case 'open':
-                        _openFromDisk();
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'save',
-                      height: 36,
-                      child: Row(
-                        children: [
-                          const Icon(Icons.save_outlined, size: 16),
-                          const SizedBox(width: 10),
-                          Text(AppShortcuts.hint('save', 'Save'),
-                              style: const TextStyle(fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'open',
-                      height: 36,
-                      child: Row(
-                        children: [
-                          Icon(Icons.file_open_outlined, size: 16),
-                          SizedBox(width: 10),
-                          Text('Open file...', style: TextStyle(fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'save-full',
-                      height: 36,
-                      child: Row(
-                        children: [
-                          Icon(Icons.folder_zip_outlined, size: 16),
-                          SizedBox(width: 10),
-                          Text('Save as full deck', style: TextStyle(fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'save-light',
-                      height: 36,
-                      child: Row(
-                        children: [
-                          Icon(Icons.description_outlined, size: 16),
-                          SizedBox(width: 10),
-                          Text('Save as light document', style: TextStyle(fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Left Sidebar - Slides Preview List (Animated Collapsible)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.fastOutSlowIn,
-                width: _isSlidesOpen ? 184.0 : 44.0,
-                margin: const EdgeInsets.fromLTRB(10, 8, 0, 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1C1C21),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: ClipRect(
-                  child: OverflowBox(
-                    minWidth: 44.0,
-                    maxWidth: 184.0,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      width: _isSlidesOpen ? 184.0 : 44.0,
-                      child: _isSlidesOpen
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12.0, vertical: 8.0),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      const Text(
-                                        'Slides',
-                                        style: TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(Icons.chevron_left,
-                                            color: Colors.grey),
-                                        tooltip: 'Minimize Slides',
-                                        onPressed: () {
-                                          setState(() => _isSlidesOpen = false);
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Expanded(
-                                  child: SingleChildScrollView(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                  ReorderableListView.builder(
-                                    primary: false,
-                                    shrinkWrap: true,
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    buildDefaultDragHandles: false,
-                                    itemCount:
-                                        (_presentation?.slides.length ?? 0),
-                                    onReorder: (oldIndex, newIndex) {
-                                      final target =
-                                          newIndex > oldIndex
-                                              ? newIndex - 1
-                                              : newIndex;
-                                      _reorderSlide(oldIndex, target);
-                                    },
-                                    proxyDecorator: (child, index, animation) =>
-                                        AnimatedBuilder(
-                                      animation: animation,
-                                      builder: (context, _) => Material(
-                                        color: Colors.transparent,
-                                        child: Transform.scale(
-                                          scale:
-                                              1.0 + 0.04 * animation.value,
-                                          child: child,
-                                        ),
-                                      ),
-                                    ),
-                                    itemBuilder: (context, index) {
-                                      final slide =
-                                          _presentation!.slides[index];
-                                      return ReorderableDragStartListener(
-                                        key: ValueKey(slide.id),
-                                        index: index,
-                                        child: SlidePreviewCard(
-                                          slide: slide,
-                                          index: index,
-                                          isSelected: slide == _currentSlide,
-                                          canMoveUp: index > 0,
-                                          canMoveDown: index <
-                                              (_presentation?.slides.length ??
-                                                      0) -
-                                                  1,
-                                          onSelect: () {
-                                            setState(() {
-                                              _currentSlide = slide;
-                                              _selectedElementIds.clear();
-                                            });
-                                            _scheduleSlidePreviewCapture();
-                                          },
-                                          onDuplicate: () =>
-                                              _duplicateSlide(index),
-                                          onMove: (target) =>
-                                              _reorderSlide(index, target),
-                                          onDelete: () {
-                                            _mutate(() {
-                                              _presentation!.slides
-                                                  .removeAt(index);
-                                              if (_currentSlide == slide &&
-                                                  _presentation!
-                                                      .slides.isNotEmpty) {
-                                                _currentSlide = _presentation!
-                                                    .slides.first;
-                                              }
-                                            }, coalesceKey: 'delete-slide');
-                                            _scheduleSlidePreviewCapture();
-                                          },
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                        _buildAddSlideCard(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              children: [
-                                const SizedBox(height: 8),
-                                IconButton(
-                                  icon: const Icon(Icons.slideshow,
-                                      color: Colors.blueAccent),
-                                  tooltip: 'Expand Slides',
-                                  onPressed: () {
-                                    setState(() => _isSlidesOpen = true);
-                                  },
-                                ),
-                              ],
-                            ),
                     ),
                   ),
                 ),
               ),
-
-              // Main Editor Canvas Workspace
-              Expanded(
-                child: Stack(
-                  children: [
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _deselectAllElements,
-                      child: Container(
-                        color: Colors.transparent,
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                        child: Listener(
-                          onPointerDown: _maybeStartMiddleMousePan,
-                          onPointerMove: _updateMiddleMousePan,
-                          onPointerUp: (_) => _middleMousePanId = null,
-                          onPointerCancel: (_) => _middleMousePanId = null,
-                          child: InteractiveViewer(
-                          transformationController: _zoomController,
-                          minScale: ZoomHud.minScale,
-                          maxScale: ZoomHud.maxScale,
-                          panEnabled: false,
-                          constrained: false,
-                          alignment: Alignment.topLeft,
-                          clipBehavior: Clip.none,
-                          child: SizedBox(
-                            width: 1600,
-                            height: 900,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Center(
-                                child: AspectRatio(
-                              aspectRatio: 16 / 9,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: parseHexColor(
-                                      _currentSlide?.backgroundColorHex ??
-                                          '#FFFFFF'),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color:
-                                        Colors.blueAccent.withValues(alpha: 0.5),
-                                    width: 1.5,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Colors.black54,
-                                      blurRadius: 12,
-                                      offset: Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: RepaintBoundary(
-                                    key: _canvasRepaintKey,
-                                    child: Stack(
-                                      children: [
-                                        // Rubber-band selection bed: only
-                                        // reachable where no element sits.
-                                        Positioned.fill(
-                                          child: IgnorePointer(
-                                            ignoring:
-                                                _activeTool != CanvasTool.select,
-                                            child: GestureDetector(
-                                              behavior:
-                                                  HitTestBehavior.opaque,
-                                              onPanStart: _onMarqueePanStart,
-                                              onPanUpdate: _onMarqueePanUpdate,
-                                              onPanEnd: _onMarqueePanEnd,
-                                              child: const SizedBox.expand(),
-                                            ),
-                                          ),
-                                        ),
-                                        if (_currentSlide != null)
-                                          ..._currentSlide!.elements.map(
-                                            (element) => ElementWidget(
-                                              key: ValueKey(element.id),
-                                              element: element,
-                                              isSelected: _selectedElementIds
-                                                  .contains(element.id),
-                                              onSelect: () =>
-                                                  _handleElementSelection(
-                                                      element.id),
-                                              onUpdate: (updated) {
-                                                _mutate(
-                                                  () => _currentSlide
-                                                      ?.updateElement(updated),
-                                                  coalesceKey:
-                                                      'edit:${element.id}',
-                                                );
-                                                _scheduleSlidePreviewCapture();
-                                              },
-                                            ),
-                                          ),
-                                        // ignore: use_null_aware_elements
-                                        if (multiOverlay != null) multiOverlay,
-                                        if (_activeColorSampler != null)
-                                          Positioned.fill(
-                                            child: EyedropperOverlay(
-                                              sampler: _activeColorSampler!,
-                                              onPick: _applyPickedColor,
-                                              onCancel: _cancelColorPick,
-                                            ),
-                                          ),
-
-                                        // Rubber-band rectangle preview.
-                                        if (_marqueeStart != null &&
-                                            _marqueeCurrent != null)
-                                          Positioned(
-                                            left: math.min(_marqueeStart!.dx,
-                                                _marqueeCurrent!.dx),
-                                            top: math.min(_marqueeStart!.dy,
-                                                _marqueeCurrent!.dy),
-                                            width: (_marqueeCurrent!.dx -
-                                                    _marqueeStart!.dx)
-                                                .abs(),
-                                            height: (_marqueeCurrent!.dy -
-                                                    _marqueeStart!.dy)
-                                                .abs(),
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                border: Border.all(
-                                                    color: Colors.blueAccent,
-                                                    width: 1),
-                                                color: Colors.blueAccent
-                                                    .withValues(alpha: 0.06),
-                                              ),
-                                            ),
-                                          ),
-                                        // Creation layer: intercepts drags
-                                        // only while a drawing tool is
-                                        // armed, so select mode stays clean.
-                                        Positioned.fill(
-                                          child: IgnorePointer(
-                                            ignoring:
-                                                !_activeTool.isCreationTool,
-                                            child: GestureDetector(
-                                              behavior:
-                                                  HitTestBehavior.opaque,
-                                              onPanStart: _onCreationPanStart,
-                                              onPanUpdate:
-                                                  _onCreationPanUpdate,
-                                              onPanEnd: _onCreationPanEnd,
-                                              child: _penPoints.isNotEmpty
-                                                  ? SizedBox.expand(
-                                                      child: CustomPaint(
-                                                          painter:
-                                                              _PenPreviewPainter(
-                                                                  points:
-                                                                      _penPoints)))
-                                                  : const SizedBox.expand(),
-                                            ),
-                                          ),
-                                        ),
-                                       ],
-                                     ),
-                                   ),
-                                 ),
-                               ),
-                             ),
-                           ),
-                         ],
-                       ),
-                     ),
-                   ),
-                 ),
-               ),
-             ),
-                    // Figma-style context toolbar for multi-selection alignment.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      child: IgnorePointer(
-                        ignoring: _selectedElementIds.length < 2,
-                        child: AlignmentToolbar(
-                          isVisible: _selectedElementIds.length >= 2,
-                          onAlign: _alignSelectedElements,
-                        ),
-                      ),
-                    ),
-
-                    // Bottom-right zoom HUD.
-                    Positioned(
-                      right: 16,
-                      bottom: 16,
-                      child: ZoomHud(transformationController: _zoomController),
-                    ),
-                  ],
+              // Figma-style context toolbar for multi-selection alignment.
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: IgnorePointer(
+                  ignoring: _selectedElementIds.length < 2,
+                  child: AlignmentToolbar(
+                    isVisible:
+                        _selectedElementIds.length >= 2 && _previewTimeMs == null,
+                    onAlign: _alignSelectedElements,
+                  ),
                 ),
               ),
-
-              // Right Sidebar - Property Inspector (hosts layers view)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.fastOutSlowIn,
-                width: _isPropertiesOpen ? 264.0 : 44.0,
-                margin: const EdgeInsets.fromLTRB(0, 8, 10, 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1C1C21),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: ClipRect(
-                  child: OverflowBox(
-                    minWidth: 40.0,
-                    maxWidth: 264.0,
-                    alignment: Alignment.topRight,
-                    child: SizedBox(
-                      width: _isPropertiesOpen ? 264.0 : 44.0,
-                      child: _isPropertiesOpen
-                          ? PropertyInspector(
-                              animationsPanel:
-                                  ElementAnimationsPanel(
-                                slide: _currentSlide,
-                                selectedElementId: _selectedElementIds.length == 1
-                                    ? _selectedElementIds.first
-                                    : null,
-                                selectedLabel: _selectedElementLabel(),
-                                onAddPreset: _addPresetForSelection,
-                                onTriggerChanged: (animId, trigger) =>
-                                    _updateAnimation(animId, (a) =>
-                                        a.copyWith(trigger: trigger)),
-                                onTimingChanged: (animId, delay, duration) =>
-                                    _updateAnimation(animId, (a) =>
-                                        a.copyWith(delayMs: delay, durationMs: duration)),
-                                onDelete: _deleteAnimation,
-                                customCurves: _presentation?.customCurves ?? const [],
-                                nextSlideElements: _nextSlideElements(),
-                                morphLinks: _currentSlide?.morphLinks ?? const {},
-                                onSetMorphLink: (fromId, toId) {
-                                  if (toId == null) {
-                                    _currentSlide?.morphLinks.remove(fromId);
-                                  } else {
-                                    _currentSlide?.morphLinks[fromId] = toId;
-                                  }
-                                },
-                                onEasingChanged: _setAnimationEasing,
-                                onCreateCurve: _addCustomCurve,
-                                onDeleteCurve: _deleteCustomCurve,
-                                onOpenCurveEditor: () {
-                                  if (_presentation == null) return;
-                                  CurveManagerDialog.show(
-                                    context,
-                                    customCurves: _presentation!.customCurves,
-                                    onCreate: _addCustomCurve,
-                                    onDelete: _deleteCustomCurve,
-                                  );
-                                },
-                              ),
-                              layersPanel: ElementLayersPanel(
-                                elements:
-                                    _currentSlide?.elements ?? const [],
-                                selectedIds: _selectedElementIds.toList(),
-                                onSelect: (id) =>
-                                    _handleElementSelection(id),
-                                onRename: _renameElement,
-                                onReorder: _reorderElements,
-                                onDuplicate: _duplicateElementById,
-                                onDelete: _deleteElementById,
-                              ),
-                              selectionCount: _selectedElementIds.length,
-                              selectedElement:
-                                  (_selectedElementIds.isNotEmpty && _currentSlide != null)
-                                      ? _currentSlide!.elements.firstWhere(
-                                          (e) => e.id == _selectedElementIds.last,
-                                          orElse: () => TextElement(id: '', text: ''),
-                                        )
-                                      : null,
-                              onUpdate: (updated) {
-                                _mutate(
-                                  () => _currentSlide?.updateElement(updated),
-                                  coalesceKey: 'inspector:${updated.id}',
-                                );
-                                _scheduleSlidePreviewCapture();
-                              },
-                              onStartCanvasColorPick: (isStroke) {
-                                final String? targetId =
-                                    _selectedElementIds.isNotEmpty
-                                        ? _selectedElementIds.last
-                                        : null;
-                                if (targetId != null) {
-                                  _startCanvasColorPick(targetId, isStroke);
-                                }
-                              },
-                              onPickLocalImage: () {
-                                final String? targetId =
-                                    _selectedElementIds.isNotEmpty
-                                        ? _selectedElementIds.last
-                                        : null;
-                                if (targetId != null) _pickLocalImage(targetId);
-                              },
-                              onMinimize: () {
-                                setState(() => _isPropertiesOpen = false);
-                              },
-                              onBringToFront: () {
-                                if (_selectedElementIds.isNotEmpty) {
-                                  setState(() {
-                                    for (final id in _selectedElementIds) {
-                                      _currentSlide?.bringToFront(id);
-                                    }
-                                  });
-                                }
-                              },
-                              onBringForward: () {
-                                if (_selectedElementIds.isNotEmpty) {
-                                  setState(() {
-                                    for (final id in _selectedElementIds) {
-                                      _currentSlide?.bringForward(id);
-                                    }
-                                  });
-                                }
-                              },
-                              onSendBackward: () {
-                                if (_selectedElementIds.isNotEmpty) {
-                                  setState(() {
-                                    for (final id in _selectedElementIds) {
-                                      _currentSlide?.sendBackward(id);
-                                    }
-                                  });
-                                }
-                              },
-                              onSendToBack: () {
-                                if (_selectedElementIds.isNotEmpty) {
-                                  setState(() {
-                                    for (final id in _selectedElementIds) {
-                                      _currentSlide?.sendToBack(id);
-                                    }
-                                  });
-                                }
-                              },
-                              onDeleteSelected: _deleteSelectedElements,
-                              onSlideBackgroundChanged: (hex) {
-                                final presentation = _presentation;
-                                if (presentation == null) return;
-                                _mutate(
-                                  () {
-                                    for (final slide
-                                        in presentation.slides) {
-                                      slide.backgroundColorHex = hex;
-                                    }
-                                  },
-                                  coalesceKey: 'slide-bg',
-                                );
-                                _scheduleSlidePreviewCapture();
-                              },
-                            )
-                          : Column(
-                              children: [
-                                const SizedBox(height: 8),
-                                IconButton(
-                                  icon: const Icon(Icons.tune, color: Colors.blueAccent),
-                                  tooltip: 'Expand Properties',
-                                  onPressed: () {
-                                    setState(() => _isPropertiesOpen = true);
-                                  },
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.layers_outlined,
-                                      size: 19, color: Colors.grey),
-                                  tooltip: 'Show Layers',
-                                  onPressed: () =>
-                                      setState(() => _isPropertiesOpen = true),
-                                ),
-                              ],
-                            ),
-                     ),
-                   ),
-                 ),
-               ),
-             ],
-           ),
-         ),
-       ],
-     ),
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: ZoomHud(transformationController: _zoomController),
+              ),
+            ],
+          ),
         ),
-      ),
-    ),
+
+        // --------------------------------------------------- right inspector
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          width: _isInspectorOpen ? 274.0 : 46.0,
+          margin: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+          decoration: BoxDecoration(
+            color: Ds.panel,
+            borderRadius: BorderRadius.circular(Ds.rLg),
+            border: Border.all(color: Ds.hairline),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(Ds.rLg),
+            child: _isInspectorOpen
+                ? _inspectorPanel()
+                : InspectorRail(
+                    onExpand: () => setState(() => _isInspectorOpen = true)),
+          ),
+        ),
+      ],
     );
+  }
+
+  PresentationData _leftData() {
+    final slide = _currentSlide;
+    return PresentationData(
+      slides: _presentation?.slides ?? const [],
+      currentSlide: slide,
+      currentSlideIndex: slide == null
+          ? 0
+          : (_presentation?.slides.indexOf(slide) ?? 0),
+      elements: slide?.elements ?? const [],
+      selectedIds: _selectedElementIds.toList(),
+      onSelectSlide: (index) {
+        setState(() {
+          _currentSlide = _presentation!.slides[index];
+          _selectedElementIds.clear();
+        });
+        _scheduleSlidePreviewCapture();
+      },
+      onAddSlide: _addNewSlide,
+      onDuplicateSlide: _duplicateSlide,
+      onDeleteSlide: _deleteSlide,
+      onMoveSlide: _reorderSlide,
+      onSelectElement: _handleElementSelection,
+      onRenameElement: _renameElement,
+      onReorderElements: _reorderElements,
+      onDuplicateElement: _duplicateElementById,
+      onDeleteElement: _deleteElementById,
+    );
+  }
+
+  void _collapseLeft() => setState(() => _isLeftOpen = false);
+
+  Widget _inspectorPanel() {
+    final element = _singleSelection;
+    return InspectorPanel(
+      slide: _currentSlide,
+      selectedElement: element ?? TextElement(id: '', text: ''),
+      selectionCount: _selectedElementIds.length,
+      selectedLabel: _selectedElementLabel(),
+      customCurves: _presentation?.customCurves ?? const [],
+      nextSlideElements: _nextSlideElements(),
+      morphLinks: _currentSlide?.morphLinks ?? const {},
+      onSectionChanged: (_) {},
+      actions: InspectorActions(
+        onUpdate: (updated) {
+          _mutate(
+            () => _currentSlide?.updateElement(updated),
+            coalesceKey: 'inspector:${updated.id}',
+          );
+          _scheduleSlidePreviewCapture();
+        },
+        onStartCanvasColorPick: (isStroke) {
+          final String? targetId =
+              _selectedElementIds.isNotEmpty ? _selectedElementIds.last : null;
+          if (targetId != null) _startCanvasColorPick(targetId, isStroke);
+        },
+        onPickLocalImage: () {
+          final String? targetId =
+              _selectedElementIds.isNotEmpty ? _selectedElementIds.last : null;
+          if (targetId != null) _pickLocalImage(targetId);
+        },
+        onDeleteSelected: _deleteSelectedElements,
+        onBringToFront: () => _orderSelected(OrderOp.front),
+        onBringForward: () => _orderSelected(OrderOp.forward),
+        onSendBackward: () => _orderSelected(OrderOp.backward),
+        onSendToBack: () => _orderSelected(OrderOp.back),
+      ),
+      animateCallbacks: AnimateCallbacks(
+        onApplyPreset: _applyPresetForSelection,
+        onTriggerChanged: (animId, trigger) => _updateAnimation(
+            animId, (a) => a.copyWith(trigger: trigger)),
+        onTimingChanged: (animId, delay, duration) => _updateAnimation(
+            animId, (a) => a.copyWith(delayMs: delay, durationMs: duration)),
+        onEasingChanged: _setAnimationEasing,
+        onDeleteAnimation: _deleteAnimation,
+        onOpenInTimeline: _openTimelineFor,
+      ),
+      onCollapse: () => setState(() => _isInspectorOpen = false),
+      onSlideBackgroundChanged: (hex) {
+        final presentation = _presentation;
+        if (presentation == null) return;
+        _mutate(() {
+          for (final slide in presentation.slides) {
+            slide.backgroundColorHex = hex;
+          }
+        }, coalesceKey: 'slide-bg');
+        _scheduleSlidePreviewCapture();
+      },
+      onMorphTransitionChanged: (v) {
+        final slide = _currentSlide;
+        if (slide == null) return;
+        _mutate(() => slide.morphTransition = v, coalesceKey: 'morph-toggle');
+      },
+      onMorphDurationChanged: (ms) {
+        final slide = _currentSlide;
+        if (slide == null) return;
+        _mutate(() => slide.morphDurationMs = ms, coalesceKey: 'morph-dur');
+      },
+      onSetMorphLink: (fromId, toId) {
+        final slide = _currentSlide;
+        if (slide == null) return;
+        setState(() {
+          if (toId == null) {
+            slide.morphLinks.remove(fromId);
+          } else {
+            slide.morphLinks[fromId] = toId;
+          }
+        });
+      },
+      onOpenCurveManager: () {
+        if (_presentation == null) return;
+        CurveManagerDialog.show(
+          context,
+          customCurves: _presentation!.customCurves,
+          onCreate: _addCustomCurve,
+          onDelete: _deleteCustomCurve,
+        );
+      },
+      onClearAnimations: () {
+        final slide = _currentSlide;
+        if (slide == null || slide.animations.isEmpty) return;
+        _mutate(() => slide.animations.clear(), coalesceKey: null);
+        _timeline.clearSelection();
+      },
+    );
+  }
+
+  void _orderSelected(OrderOp op) {
+    final slide = _currentSlide;
+    if (slide == null || _selectedElementIds.isEmpty) return;
+    setState(() {
+      for (final id in _selectedElementIds) {
+        switch (op) {
+          case OrderOp.front:
+            slide.bringToFront(id);
+          case OrderOp.forward:
+            slide.bringForward(id);
+          case OrderOp.backward:
+            slide.sendBackward(id);
+          case OrderOp.back:
+            slide.sendToBack(id);
+        }
+      }
+    });
+  }
+
+  // ----------------------------------------------------------- canvas stack
+
+  Widget _canvasStack() {
+    final multiOverlay = _buildMultiSelectionOverlay();
+    final previewing = _previewTimeMs != null;
+    final slide = _currentSlide;
+
+    return Stack(
+      children: [
+        // Rubber-band selection bed: only reachable where no element sits.
+        if (!previewing)
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: _activeTool != CanvasTool.select,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanStart: _onMarqueePanStart,
+                onPanUpdate: _onMarqueePanUpdate,
+                onPanEnd: _onMarqueePanEnd,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        if (slide != null)
+          ..._slideChildren(slide, previewing),
+        // ignore: use_null_aware_elements
+        if (multiOverlay != null) multiOverlay,
+        if (_activeColorSampler != null && !previewing)
+          Positioned.fill(
+            child: EyedropperOverlay(
+              sampler: _activeColorSampler!,
+              onPick: _applyPickedColor,
+              onCancel: _cancelColorPick,
+            ),
+          ),
+
+        // Rubber-band rectangle preview.
+        if (_marqueeStart != null &&
+            _marqueeCurrent != null &&
+            !previewing)
+          Positioned(
+            left: math.min(_marqueeStart!.dx, _marqueeCurrent!.dx),
+            top: math.min(_marqueeStart!.dy, _marqueeCurrent!.dy),
+            width: (_marqueeCurrent!.dx - _marqueeStart!.dx).abs(),
+            height: (_marqueeCurrent!.dy - _marqueeStart!.dy).abs(),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: Ds.accent, width: 1),
+                color: Ds.accent.withValues(alpha: 0.06),
+              ),
+            ),
+          ),
+        // Creation layer: intercepts drags only while a drawing tool is
+        // armed, so select mode stays clean.
+        if (!previewing)
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: !_activeTool.isCreationTool,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanStart: _onCreationPanStart,
+                onPanUpdate: _onCreationPanUpdate,
+                onPanEnd: _onCreationPanEnd,
+                child: _penPoints.isNotEmpty
+                    ? SizedBox.expand(
+                        child: CustomPaint(
+                            painter: _PenPreviewPainter(points: _penPoints)))
+                    : const SizedBox.expand(),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Editable elements normally; during timeline playback/scrub the same
+  /// elements render through their animated overrides, gesture-free.
+  List<Widget> _slideChildren(Slide slide, bool previewing) {
+    if (!previewing) {
+      return [
+        for (final element in slide.elements)
+          ElementWidget(
+            key: ValueKey(element.id),
+            element: element,
+            isSelected: _selectedElementIds.contains(element.id),
+            onSelect: () => _handleElementSelection(element.id),
+            onUpdate: (updated) {
+              _mutate(
+                () => _currentSlide?.updateElement(updated),
+                coalesceKey: 'edit:${element.id}',
+              );
+              _scheduleSlidePreviewCapture();
+            },
+          ),
+      ];
+    }
+
+    final tl = SlideTimeline.build(slide.animations);
+    final states = tl.statesAt(_previewTimeMs!);
+    return [
+      for (final element in slide.elements)
+        _animatedElement(element, states[element.id]),
+    ];
+  }
+
+  Widget _animatedElement(Element element, ElementAnimState? st) {
+    final b = element.boundingBox;
+    Widget content = ElementContentView(element: element);
+    if (st != null) {
+      if (st.rotation != null) {
+        content = Transform.rotate(
+            angle: st.rotation! * math.pi / 180, child: content);
+      }
+      if (st.opacity != null) {
+        content = Opacity(opacity: st.opacity!.clamp(0.0, 1.0), child: content);
+      }
+      return Positioned(
+        left: st.x ?? b[0],
+        top: st.y ?? b[1],
+        width: st.width ?? b[2],
+        height: st.height ?? b[3],
+        child: content,
+      );
+    }
+    return Positioned(
+        left: b[0], top: b[1], width: b[2], height: b[3], child: content);
   }
 }
 
 extension _ElementCopyExtension on Element {
   Element _copyWithId(String newId) => copyWithId(newId);
+}
+
+enum OrderOp { front, forward, backward, back }
+
+/// Click-to-rename chip showing deck title, dirty dot and file name.
+class _TitleChip extends StatefulWidget {
+  final String title;
+  final bool dirty;
+  final String? fileName;
+  final ValueChanged<String> onChanged;
+
+  const _TitleChip({
+    required this.title,
+    required this.dirty,
+    required this.fileName,
+    required this.onChanged,
+  });
+
+  @override
+  State<_TitleChip> createState() => _TitleChipState();
+}
+
+class _TitleChipState extends State<_TitleChip> {
+  bool _editing = false;
+  late final TextEditingController _c = TextEditingController();
+  late final FocusNode _f = FocusNode();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _f.dispose();
+    super.dispose();
+  }
+
+  void _beginEdit() {
+    setState(() => _editing = true);
+    _c.text = widget.title;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _f.requestFocus();
+      _c.selection =
+          TextSelection(baseOffset: 0, extentOffset: _c.text.length);
+    });
+  }
+
+  void _commit() {
+    setState(() => _editing = false);
+    widget.onChanged(_c.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_editing) {
+      return SizedBox(
+        width: 200,
+        child: LineInput(
+          controller: _c,
+          autofocus: true,
+          initial: widget.title,
+          onSubmit: (_) => _commit(),
+        ),
+      );
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: _beginEdit,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.dirty)
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: const BoxDecoration(
+                    color: Ds.accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              Flexible(
+                child: Text(
+                  widget.title,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontFamily: Ds.family,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Ds.textPrimary),
+                ),
+              ),
+              if (widget.fileName != null) ...[
+                const SizedBox(width: 8),
+                Text(widget.fileName!,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontFamily: Ds.family,
+                        fontSize: 11,
+                        color: Ds.textTertiary)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _PenPreviewPainter extends CustomPainter {
@@ -2356,7 +2444,7 @@ class _PenPreviewPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = Colors.blueAccent
+        ..color = Ds.accent
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round,
