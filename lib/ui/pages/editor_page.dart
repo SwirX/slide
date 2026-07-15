@@ -103,7 +103,9 @@ class _EditorPageState extends State<EditorPage>
     elementOf: (id) =>
         _currentSlide?.elements.where((e) => e.id == id).firstOrNull,
   );
-  late final Ticker _ticker = createTicker(_onTimelineTick);
+  // Created eagerly in initState: a lazily-evaluated late final would first
+  // run inside dispose(), where looking up the TickerMode ancestor is illegal.
+  late final Ticker _ticker;
   double? _lastTickMs;
 
   void _onTimelineTick(Duration elapsed) {
@@ -151,6 +153,7 @@ class _EditorPageState extends State<EditorPage>
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_onTimelineTick);
     windowManager.addListener(this);
     _timeline.addListener(_onTimelineChanged);
     _preventWindowCloseWhileDirty();
@@ -300,13 +303,18 @@ class _EditorPageState extends State<EditorPage>
       return KeyEventResult.ignored;
     }
     if (_isTextInputActive()) return KeyEventResult.ignored;
-    if (_timeline.playing) {
-      // Space or Escape stops timeline playback first.
-      if (event.logicalKey == LogicalKeyboardKey.space ||
-          event.logicalKey == LogicalKeyboardKey.escape) {
-        setState(() => _timeline.setPlaying(false));
-        return KeyEventResult.handled;
-      }
+    if (_timeline.visible &&
+        event.logicalKey == LogicalKeyboardKey.space) {
+      // Animation mode owns Space: play or pause the keyframe bar instead
+      // of jumping to the next slide.
+      setState(() => _timeline.togglePlay());
+      return KeyEventResult.handled;
+    }
+    if (_timeline.playing &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      // Escape leaves playback first, then falls through to deselect.
+      setState(() => _timeline.setPlaying(false));
+      return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (_activeTool.isCreationTool) {
@@ -1912,23 +1920,38 @@ class _EditorPageState extends State<EditorPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // ------------------------------------------------------ left panel
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          width: _isLeftOpen ? 236.0 : 46.0,
-          margin: const EdgeInsets.fromLTRB(8, 8, 0, 8),
-          decoration: BoxDecoration(
-            color: Ds.panel,
-            borderRadius: BorderRadius.circular(Ds.rLg),
-            border: Border.all(color: Ds.hairline),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(Ds.rLg),
-            child: _isLeftOpen
-                ? LeftSidebar(data: _leftData(), onCollapse: _collapseLeft)
-                : LeftSidebarRail(onExpand: () => setState(() => _isLeftOpen = true)),
-          ),
-        ),
+        Builder(builder: (context) {
+          const double open = 236, closed = 46;
+          final double w = _isLeftOpen ? open : closed;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            width: w,
+            margin: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+            decoration: BoxDecoration(
+              color: Ds.panel,
+              borderRadius: BorderRadius.circular(Ds.rLg),
+              border: Border.all(color: Ds.hairline),
+            ),
+            // Content keeps its resting width while the container animates,
+            // so rows never squeeze into an overflow mid-transition.
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(Ds.rLg),
+              child: OverflowBox(
+                minWidth: w,
+                maxWidth: w,
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: w,
+                  child: _isLeftOpen
+                      ? LeftSidebar(data: _leftData(), onCollapse: _collapseLeft)
+                      : LeftSidebarRail(
+                          onExpand: () => setState(() => _isLeftOpen = true)),
+                ),
+              ),
+            ),
+          );
+        }),
 
         // ---------------------------------------------------------- canvas
         Expanded(
@@ -2017,24 +2040,37 @@ class _EditorPageState extends State<EditorPage>
         ),
 
         // --------------------------------------------------- right inspector
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          width: _isInspectorOpen ? 274.0 : 46.0,
-          margin: const EdgeInsets.fromLTRB(0, 8, 8, 8),
-          decoration: BoxDecoration(
-            color: Ds.panel,
-            borderRadius: BorderRadius.circular(Ds.rLg),
-            border: Border.all(color: Ds.hairline),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(Ds.rLg),
-            child: _isInspectorOpen
-                ? _inspectorPanel()
-                : InspectorRail(
-                    onExpand: () => setState(() => _isInspectorOpen = true)),
-          ),
-        ),
+        Builder(builder: (context) {
+          const double open = 274, closed = 46;
+          final double w = _isInspectorOpen ? open : closed;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            width: w,
+            margin: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+            decoration: BoxDecoration(
+              color: Ds.panel,
+              borderRadius: BorderRadius.circular(Ds.rLg),
+              border: Border.all(color: Ds.hairline),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(Ds.rLg),
+              child: OverflowBox(
+                minWidth: w,
+                maxWidth: w,
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: w,
+                  child: _isInspectorOpen
+                      ? _inspectorPanel()
+                      : InspectorRail(
+                          onExpand:
+                              () => setState(() => _isInspectorOpen = true)),
+                ),
+              ),
+            ),
+          );
+        }),
       ],
     );
   }
