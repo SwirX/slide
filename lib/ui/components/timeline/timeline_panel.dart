@@ -241,8 +241,12 @@ class _TimelinePanelState extends State<TimelinePanel> {
                   physics: const NeverScrollableScrollPhysics(),
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onPanStart: (d) => c.seek(_msAt(d.localPosition.dx)),
+                    onPanStart: (d) {
+                      c.beginScrub();
+                      c.seek(_msAt(d.localPosition.dx));
+                    },
                     onPanUpdate: (d) => c.seek(_msAt(d.localPosition.dx)),
+                    onPanEnd: (_) => c.endScrub(),
                     onTapDown: (d) => c.seek(_msAt(d.localPosition.dx)),
                     child: CustomPaint(
                       size: Size(contentWidth, kRulerHeight),
@@ -419,9 +423,11 @@ class _TimelinePanelState extends State<TimelinePanel> {
         child: _ClipBar(
           x0: x0,
           width: w,
+          elementId: anim.targetElementId,
           label: widget.labelFor(anim.targetElementId),
           selected: c.selectedAnimId == anim.id,
-          onTap: () => widget.onSelectElement?.call(anim.targetElementId),
+          onSelect: () =>
+              widget.onSelectElement?.call(anim.targetElementId),
           onMoveDx: (dx) => c.moveClip(anim.id, absStart + dx / c.pxPerMs),
           onResizeDx: (dx) =>
               c.resizeClip(anim.id, anim.durationMs + dx / c.pxPerMs),
@@ -438,6 +444,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
           width: contentWidth,
           child: _TrackLane(
             pxPerMs: c.pxPerMs,
+            elementId: anim.targetElementId,
             property: track.property,
             keyframes: track.keyframes,
             absOffset: absStart + anim.delayMs,
@@ -445,6 +452,8 @@ class _TimelinePanelState extends State<TimelinePanel> {
                     c.selectedProperty == track.property
                 ? c.selectedKfIndex
                 : null,
+            onSelectElement: widget.onSelectElement ??
+                (_) {},
             onAddKeyframeAt: (globalMs) =>
                 c.addKeyframeAt(anim.id, track.property, globalMs),
             onSelect: (i) => c.selectKeyframe(anim.id, track.property, i),
@@ -594,18 +603,20 @@ class _TimelinePanelState extends State<TimelinePanel> {
 class _ClipBar extends StatefulWidget {
   final double x0;
   final double width;
+  final String elementId;
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback onSelect;
   final ValueChanged<double> onMoveDx;
   final ValueChanged<double> onResizeDx;
 
   const _ClipBar({
     required this.x0,
     required this.width,
+    required this.elementId,
     required this.label,
     required this.selected,
-    required this.onTap,
+    required this.onSelect,
     required this.onMoveDx,
     required this.onResizeDx,
   });
@@ -633,7 +644,8 @@ class _ClipBarState extends State<_ClipBar> {
             onExit: (_) => setState(() => _hover = false),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: widget.onTap,
+              onTap: widget.onSelect,
+              onHorizontalDragStart: (_) => widget.onSelect(),
               onHorizontalDragUpdate: (d) => widget.onMoveDx(d.delta.dx),
               child: Container(
                 decoration: BoxDecoration(
@@ -694,10 +706,12 @@ class _ClipBarState extends State<_ClipBar> {
 
 class _TrackLane extends StatelessWidget {
   final double pxPerMs;
+  final String elementId;
   final String property;
   final List<Keyframe> keyframes;
   final double absOffset;
   final int? selectedKfIndex;
+  final ValueChanged<String> onSelectElement;
   final ValueChanged<double> onAddKeyframeAt;
   final ValueChanged<int> onSelect;
   final void Function(int index, double dxPx) onMoveByPx;
@@ -707,15 +721,30 @@ class _TrackLane extends StatelessWidget {
 
   const _TrackLane({
     required this.pxPerMs,
+    required this.elementId,
     required this.property,
     required this.keyframes,
     required this.absOffset,
     required this.selectedKfIndex,
+    required this.onSelectElement,
     required this.onAddKeyframeAt,
     required this.onSelect,
     required this.onMoveByPx,
     required this.onContext,
   });
+
+  /// Frames that share a timestamp (possible in decks saved before the
+  /// epsilon rule) would stack perfectly and bury each other; nudging each
+  /// tied frame 5px right keeps every diamond reachable.
+  double _tieShift(int index) {
+    var shift = 0.0;
+    for (var j = 0; j < index; j++) {
+      if ((keyframes[j].timeMs - keyframes[index].timeMs).abs() < 0.01) {
+        shift += 5;
+      }
+    }
+    return shift;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -743,7 +772,10 @@ class _TrackLane extends StatelessWidget {
         ),
         for (var i = 0; i < keyframes.length; i++)
           Positioned(
-            left: kPad + (absOffset + keyframes[i].timeMs) * pxPerMs - 5,
+            left: kPad +
+                (absOffset + keyframes[i].timeMs) * pxPerMs -
+                5 +
+                _tieShift(i),
             top: 5,
             width: 11,
             height: 11,
@@ -751,6 +783,7 @@ class _TrackLane extends StatelessWidget {
               index: i,
               selected: selectedKfIndex == i,
               onSelect: () => onSelect(i),
+              onDragStart: () => onSelectElement(elementId),
               onMoveByPx: (dx) => onMoveByPx(i, dx),
               onContext: (pos) => onContext(i, pos),
             ),
@@ -764,6 +797,10 @@ class _Diamond extends StatefulWidget {
   final int index;
   final bool selected;
   final VoidCallback onSelect;
+
+  /// Fired when a drag begins so the owning clip's element becomes the
+  /// canvas selection and the scene previews the pose under the playhead.
+  final VoidCallback? onDragStart;
   final ValueChanged<double> onMoveByPx;
   final void Function(Offset) onContext;
 
@@ -771,6 +808,7 @@ class _Diamond extends StatefulWidget {
     required this.index,
     required this.selected,
     required this.onSelect,
+    this.onDragStart,
     required this.onMoveByPx,
     required this.onContext,
   });
@@ -792,6 +830,7 @@ class _DiamondState extends State<_Diamond> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onSelect,
         onSecondaryTapUp: (d) => widget.onContext(d.globalPosition),
+        onHorizontalDragStart: (_) => widget.onDragStart?.call(),
         onHorizontalDragUpdate: (d) => widget.onMoveByPx(d.delta.dx),
         child: Center(
           child: Transform.rotate(

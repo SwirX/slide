@@ -354,16 +354,43 @@ class TimelineController extends ChangeNotifier {
             .clamp(0, anim.durationMs.toDouble());
 
     final sorted = AnimationEvaluatorSorted.of(track);
+    final count = sorted.length;
     final prev = kfIndex > 0 ? sorted[kfIndex - 1].timeMs : 0.0;
-    final next = kfIndex < sorted.length - 1
+    final next = kfIndex < count - 1
         ? sorted[kfIndex + 1].timeMs
         : math.max(anim.durationMs.toDouble(), 1);
-    // Frames may touch but never cross their neighbours; the evaluator
-    // tolerates zero-length segments.
-    final clamped = localMs.clamp(
-      math.min(prev, next),
-      math.max(prev, next),
-    ).toDouble();
+
+    // Frames must stay a hair apart: two diamonds sharing one timestamp
+    // stack perfectly on screen and the buried one can never be grabbed
+    // again. When both neighbours already touch there is no free slot, so
+    // the frame parks on top of them (still visible thanks to the lane's
+    // tie-offset rendering).
+    const eps = 1.0;
+    final double lo;
+    final double hi;
+    if (count == 1) {
+      lo = 0;
+      hi = math.max(anim.durationMs.toDouble(), 1);
+    } else if (kfIndex == 0) {
+      lo = 0;
+      hi = next - eps;
+    } else if (kfIndex == count - 1) {
+      lo = prev + eps;
+      hi = math.max(anim.durationMs.toDouble(), 1);
+    } else {
+      lo = prev + eps;
+      hi = next - eps;
+    }
+    final double clamped;
+    if (hi < lo) {
+      clamped = localMs < prev
+          ? prev.toDouble()
+          : localMs > next
+              ? next.toDouble()
+              : (prev + next) / 2;
+    } else {
+      clamped = localMs.clamp(lo, hi).toDouble();
+    }
 
     // Find the original index in the unsorted list (identity by time+value).
     final target = sorted[kfIndex];
