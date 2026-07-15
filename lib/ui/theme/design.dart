@@ -1190,3 +1190,35 @@ class PropertyRow extends StatelessWidget {
     );
   }
 }
+
+/// Tap target with a quiet hover wash - no material splash.
+class InkWellLike extends StatefulWidget {
+  final VoidCallback onTap;
+  final Widget child;
+
+  const InkWellLike({super.key, required this.onTap, required this.child});
+
+  @override
+  State<InkWellLike> createState() => _InkWellLikeState();
+}
+
+class _InkWellLikeState extends State<InkWellLike> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          color: _hover ? Ds.hover.withValues(alpha: 0.5) : null,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
