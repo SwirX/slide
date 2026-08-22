@@ -841,7 +841,9 @@ class _EditorPageState extends State<EditorPage>
   }
 
   /// File > Open: native picker, then swap this window's document.
+  /// Unsaved edits are resolved first — opening used to throw them away.
   Future<void> _showOpenDialog() async {
+    if (!await _resolveUnsavedChanges()) return;
     const XTypeGroup deckGroup = XTypeGroup(
       label: 'Slide decks',
       extensions: ['sldeck'],
