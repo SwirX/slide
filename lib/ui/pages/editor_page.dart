@@ -187,10 +187,52 @@ class _EditorPageState extends State<EditorPage>
     super.dispose();
   }
 
+  /// True while a nested auto-keyframe write is running inside [_mutate];
+  /// those writes are covered by the outer mutation's history entry.
+  bool _inAutoKeyWrite = false;
+
   void _mutate(VoidCallback mutation, {String? coalesceKey}) {
+    // A nested call is an auto-keyframe write inside an outer mutation; it
+    // must not snapshot, re-keyframe, or record its own history entry — the
+    // outer capture covers it so one undo step reverts pose and keyframes.
+    final nested = _inAutoKeyWrite;
+    final before = nested ? null : _autoKeySnapshot();
     setState(mutation);
-    if (_presentation != null) {
+    if (!nested) {
+      _inAutoKeyWrite = true;
+      try {
+        _maybeAutoKeyframe(before);
+      } finally {
+        _inAutoKeyWrite = false;
+      }
+    }
+    if (_presentation != null && !nested) {
       _history.capture(_presentation!, coalesceKey: coalesceKey);
+    }
+  }
+
+  /// Elements eligible for auto-keyframing, or null while the keyframe bar
+  /// is closed or the scene is playing/scrubbing (edits are impossible then,
+  /// and preview ticks must never be mistaken for pose changes).
+  Map<String, Element>? _autoKeySnapshot() {
+    if (!_timeline.visible || _timeline.playing || _timeline.scrubbing) {
+      return null;
+    }
+    final slide = _currentSlide;
+    if (slide == null) return null;
+    return {for (final e in slide.elements) e.id: e};
+  }
+
+  /// Diffs element poses across a mutation and hands every changed element
+  /// to the timeline so tracked properties get keyframed under the playhead.
+  void _maybeAutoKeyframe(Map<String, Element>? before) {
+    if (before == null) return;
+    final after = _autoKeySnapshot();
+    if (after == null) return;
+    for (final entry in after.entries) {
+      final changed = TimelineController.changedAnimatableProperties(
+          before[entry.key], entry.value);
+      if (changed.isNotEmpty) _timeline.elementEdited(entry.key, changed);
     }
   }
 

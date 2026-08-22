@@ -144,6 +144,18 @@ class _TimelinePanelState extends State<TimelinePanel> {
               color: Ds.textSecondary,
             ),
           ),
+          const SizedBox(width: 6),
+          GhostIconButton(
+            icon: Icons.motion_photos_on_outlined,
+            tooltip: c.autoKeyEnabled
+                ? 'Auto-key on — editing an object under the playhead '
+                    'writes keyframes'
+                : 'Auto-key off — edits never write keyframes',
+            size: 26,
+            iconSize: 15,
+            active: c.autoKeyEnabled,
+            onTap: () => setState(() => c.toggleAutoKey()),
+          ),
           const Spacer(),
           if (c.selectedAnimId != null)
             Padding(
