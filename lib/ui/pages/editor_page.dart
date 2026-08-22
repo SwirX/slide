@@ -1688,7 +1688,17 @@ class _EditorPageState extends State<EditorPage>
       ),
       child: Row(
         children: [
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
+          GhostIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Back to home',
+            onTap: () async {
+              if (!await _resolveUnsavedChanges()) return;
+              if (!mounted) return;
+              Navigator.of(context).pushReplacementNamed('/');
+            },
+          ),
+          const SizedBox(width: 4),
 
           // File cluster.
           GestureDetector(
@@ -1976,6 +1986,12 @@ class _EditorPageState extends State<EditorPage>
                       constrained: false,
                       alignment: Alignment.topLeft,
                       clipBehavior: Clip.none,
+                      // The default (zero) margin forbids any transform
+                      // that exposes canvas behind the slide, which stalled
+                      // mouse-wheel zoom-out at cover-scale. An infinite
+                      // margin makes this a true infinite canvas, so the
+                      // full 25%-400% range from the HUD is reachable.
+                      boundaryMargin: const EdgeInsets.all(double.infinity),
                       child: SizedBox(
                         width: 1600,
                         height: 900,
