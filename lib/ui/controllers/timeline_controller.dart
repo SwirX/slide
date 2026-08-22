@@ -371,6 +371,33 @@ class TimelineController extends ChangeNotifier {
     return changed;
   }
 
+  /// Upserts a keyframe at the playhead for EVERY animatable property,
+  /// creating any missing tracks ("Key all" button). Running it again at
+  /// another time simply writes the next column of frames.
+  void keyAllProperties(String animId) {
+    final slide = slideOf();
+    if (slide == null) return;
+    final animIndex = slide.animations.indexWhere((a) => a.id == animId);
+    if (animIndex == -1) return;
+    final anim = slide.animations[animIndex];
+    final localMs = (playheadMs - scheduledStartOf(anim) - anim.delayMs)
+        .clamp(0, anim.durationMs.toDouble())
+        .toDouble();
+
+    mutate(
+      () {
+        var tracks = anim.tracks;
+        for (final p in [...numericProperties, ...colorProperties]) {
+          tracks = upsertKeyframe(
+              tracks, p, _captureKeyframeFor(anim.targetElementId, p, localMs));
+        }
+        slide.animations[animIndex] = anim.copyWith(tracks: tracks);
+      },
+      coalesceKey: 'key-all:$animId:${localMs.round()}',
+    );
+    selectKeyframeless(animId);
+  }
+
   /// Adds/updates one keyframe on [property] at [globalMs] with the element's
   /// current value (double-click on a lane).
   void addKeyframeAt(String animId, String property, double globalMs) {

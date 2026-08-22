@@ -111,6 +111,31 @@ void main() {
     expect(kfs[0].easingId, 'linear');
   });
 
+  test('keyAllProperties seeds every property at the playhead', () {
+    controller
+      ..visible = true
+      ..seek(240);
+    controller.keyAllProperties('anim1');
+    final anim =
+        slide.animations.firstWhere((a) => a.id == 'anim1');
+    final expected = {
+      ...TimelineController.numericProperties,
+      ...TimelineController.colorProperties,
+    };
+    expect(anim.tracks.map((t) => t.property).toSet(), expected);
+    for (final t in anim.tracks.where((t) => t.property != 'opacity')) {
+      expect(t.keyframes.single.timeMs, 240);
+    }
+    // A second run at another time writes a new column instead of stacking.
+    controller.seek(100);
+    controller.keyAllProperties('anim1');
+    final refreshed =
+        slide.animations.firstWhere((a) => a.id == 'anim1');
+    final x = refreshed.tracks.firstWhere((t) => t.property == 'x');
+    expect(x.keyframes.length, 2);
+    expect(x.keyframes.first.timeMs, 100);
+  });
+
   group('auto-keyframing', () {
     void editElement(String id, Element replacement) {
       final index = slide.elements.indexWhere((e) => e.id == id);
