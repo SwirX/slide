@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
+import 'package:slide/ui/theme/design.dart';
 
 /// Minimal landing screen: start a fresh deck or open an existing one.
 class _RecentEntry {
@@ -115,43 +116,13 @@ class _HomePageState extends State<HomePage> {
                     itemCount: _recents.length,
                     itemBuilder: (context, index) {
                       final entry = _recents[index];
-                      return InkWell(
-                        onTap: () => _openDeck(entry.path),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 7),
-                          child: Row(
-                            children: [
-                              Icon(Icons.description_outlined,
-                                  size: 16,
-                                  color: Colors.white.withValues(alpha: 0.45)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry.title.isEmpty
-                                          ? 'Untitled deck'
-                                          : entry.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 13),
-                                    ),
-                                    Text(entry.fileName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                            fontSize: 10,
-                                            color: Colors.white
-                                                .withValues(alpha: 0.3))),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      return _RecentRow(
+                        entry: entry,
+                        onOpen: () => _openDeck(entry.path),
+                        onRemove: () {
+                          RecentDecksStore.instance.remove(entry.path);
+                          _loadRecents();
+                        },
                       );
                     },
                   ),
@@ -165,3 +136,98 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
+
+/// One recent deck row: opens on tap, reveals a remove-from-list action
+/// while hovered. Removing only forgets the entry; the file stays on disk.
+class _RecentRow extends StatefulWidget {
+  final _RecentEntry entry;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+
+  const _RecentRow({
+    required this.entry,
+    required this.onOpen,
+    required this.onRemove,
+  });
+
+  @override
+  State<_RecentRow> createState() => _RecentRowState();
+}
+
+class _RecentRowState extends State<_RecentRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onOpen,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+          decoration: BoxDecoration(
+            color: _hover ? Ds.hover : null,
+            borderRadius: BorderRadius.circular(Ds.rSm),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.description_outlined,
+                size: 16,
+                color: _hover ? Ds.textSecondary : Ds.textTertiary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.entry.title.isEmpty
+                          ? 'Untitled deck'
+                          : widget.entry.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: Ds.family,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color:
+                            _hover ? Ds.textPrimary : Ds.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      widget.entry.fileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontFamily: Ds.family,
+                          fontSize: 10,
+                          color: Ds.textTertiary),
+                    ),
+                  ],
+                ),
+              ),
+              // Reserve the slot so rows don't shift when hovering.
+              SizedBox(
+                width: 26,
+                height: 26,
+                child: _hover
+                    ? GhostIconButton(
+                        icon: Icons.close_rounded,
+                        tooltip: 'Remove from list',
+                        size: 26,
+                        iconSize: 14,
+                        onTap: widget.onRemove,
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
