@@ -210,16 +210,40 @@ class TimelineController extends ChangeNotifier {
   static const List<String> colorProperties = ['fillColor'];
 
   static String propertyLabel(String p) => switch (p) {
-        'x' => 'X',
-        'y' => 'Y',
-        'width' => 'W',
-        'height' => 'H',
+        'x' => 'Position X',
+        'y' => 'Position Y',
+        'width' => 'Width',
+        'height' => 'Height',
         'rotation' => 'Rotation',
         'opacity' => 'Opacity',
-        'fillColor' => 'Fill',
-        'cornerRadius' => 'Radius',
+        'fillColor' => 'Fill color',
+        'cornerRadius' => 'Corner radius',
         _ => p,
       };
+
+  /// Creates a blank motion clip for [elementId] so keyframing can start
+  /// from scratch — no preset required. Selects the existing clip instead
+  /// when the element is already animated. Returns the clip id, or null
+  /// when there is no slide to attach to.
+  String? addClipFor(String elementId) {
+    final slide = slideOf();
+    if (slide == null) return null;
+    final existing = slide.animations
+        .where((a) => a.targetElementId == elementId)
+        .firstOrNull;
+    if (existing != null) {
+      selectKeyframeless(existing.id);
+      return existing.id;
+    }
+    final anim = ElementAnimation(
+      id: 'anim-${DateTime.now().microsecondsSinceEpoch}',
+      targetElementId: elementId,
+    );
+    mutate(() => slide.animations.add(anim),
+        coalesceKey: 'add-clip:$elementId');
+    selectKeyframeless(anim.id);
+    return anim.id;
+  }
 
   /// Adds a brand-new track to an animation and seeds it with one keyframe
   /// capturing the element's live value at the playhead.

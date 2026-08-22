@@ -88,7 +88,8 @@ class AnimateTab extends StatelessWidget {
               child: Text(
                 selectedElementId == null
                     ? 'Select an element, then pick an effect above.'
-                    : 'No animations yet - pick an effect above.',
+                    : 'No animations yet - pick an effect above, or open the '
+                        'keyframe timeline and add a blank clip.',
                 style: Ds.tiny.copyWith(color: Ds.textTertiary),
               ),
             )

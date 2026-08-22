@@ -14,6 +14,11 @@ class TimelinePanel extends StatefulWidget {
   final TimelineController controller;
   final String Function(String elementId) labelFor;
   final List<CurveDef> customCurves;
+
+  /// The element currently selected on the canvas, if exactly one is picked.
+  /// Elements without a clip get an "Add clip" action so keyframing can
+  /// start without applying a preset first.
+  final String? canvasSelectedElementId;
   final ValueChanged<String>? onSelectElement;
   final VoidCallback? onClose;
 
@@ -22,6 +27,7 @@ class TimelinePanel extends StatefulWidget {
     required this.controller,
     required this.labelFor,
     this.customCurves = const [],
+    this.canvasSelectedElementId,
     this.onSelectElement,
     this.onClose,
   });
@@ -99,6 +105,13 @@ class _TimelinePanelState extends State<TimelinePanel> {
       c.selectedProperty != null &&
       c.selectedKfIndex != null;
 
+  /// Whether the canvas-selected element already owns a motion clip.
+  bool get _selectionHasClip {
+    final id = widget.canvasSelectedElementId;
+    if (id == null) return false;
+    return c.rows().any((r) => r.anim.targetElementId == id);
+  }
+
   // ------------------------------------------------------------ transport
 
   Widget _transport() {
@@ -157,6 +170,17 @@ class _TimelinePanelState extends State<TimelinePanel> {
             onTap: () => setState(() => c.toggleAutoKey()),
           ),
           const Spacer(),
+          if (widget.canvasSelectedElementId != null && !_selectionHasClip)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: FlatActionButton(
+                label: 'Add clip',
+                icon: Icons.movie_filter_outlined,
+                expanded: false,
+                onTap: () =>
+                    c.addClipFor(widget.canvasSelectedElementId!),
+              ),
+            ),
           if (c.selectedAnimId != null)
             Padding(
               padding: const EdgeInsets.only(right: 6),
@@ -324,10 +348,27 @@ class _TimelinePanelState extends State<TimelinePanel> {
       ((localX - kPad) / c.pxPerMs).clamp(0, c.totalMs.toDouble());
 
   Widget _emptyState() {
+    final canCreate =
+        widget.canvasSelectedElementId != null && !_selectionHasClip;
     return Center(
-      child: Text(
-        'No clips yet — select an element and pick an effect in Animate.',
-        style: Ds.tiny.copyWith(color: Ds.textTertiary),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'No clips yet — pick an effect in Animate, or start a blank one.',
+            style: Ds.tiny.copyWith(color: Ds.textTertiary),
+          ),
+          if (canCreate) ...[
+            const SizedBox(height: 10),
+            FlatActionButton(
+              label:
+                  'Add motion clip for ${widget.labelFor(widget.canvasSelectedElementId!)}',
+              icon: Icons.movie_filter_outlined,
+              expanded: false,
+              onTap: () => c.addClipFor(widget.canvasSelectedElementId!),
+            ),
+          ],
+        ],
       ),
     );
   }

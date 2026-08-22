@@ -1720,6 +1720,7 @@ class _EditorPageState extends State<EditorPage>
                       controller: _timeline,
                       labelFor: _elementLabelFor,
                       customCurves: _presentation?.customCurves ?? const [],
+                      canvasSelectedElementId: _singleSelection?.id,
                       onSelectElement: (id) => _handleElementSelection(id),
                       onClose: () => setState(() {
                         _timeline.toggleVisible();

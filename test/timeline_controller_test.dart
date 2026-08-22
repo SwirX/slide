@@ -111,8 +111,30 @@ void main() {
     expect(kfs[0].easingId, 'linear');
   });
 
-  test('keyAllProperties seeds every property at the playhead', () {
-    controller
+  test('addClipFor creates a blank clip for unanimated elements', () {
+    final id = controller.addClipFor('b');
+    expect(id, isNotNull);
+    final anim = slide.animations.firstWhere((a) => a.id == id);
+    expect(anim.targetElementId, 'b');
+    expect(anim.tracks, isEmpty);
+    expect(controller.selectedAnimId, id);
+  });
+
+  test('addClipFor reuses the existing clip instead of duplicating', () {
+    expect(controller.addClipFor('a'), 'anim1');
+    expect(slide.animations.length, 1);
+  });
+
+  test('property labels are human readable', () {
+    expect(TimelineController.propertyLabel('x'), 'Position X');
+    expect(TimelineController.propertyLabel('y'), 'Position Y');
+    expect(TimelineController.propertyLabel('width'), 'Width');
+    expect(TimelineController.propertyLabel('height'), 'Height');
+    expect(TimelineController.propertyLabel('cornerRadius'), 'Corner radius');
+    expect(TimelineController.propertyLabel('fillColor'), 'Fill color');
+  });
+
+  test('keyAllProperties seeds every property at the playhead', () {    controller
       ..visible = true
       ..seek(240);
     controller.keyAllProperties('anim1');
