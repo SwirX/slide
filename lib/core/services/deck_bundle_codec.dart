@@ -334,4 +334,28 @@ class DeckBundleCodec {
   }
 
   String _thumbPath(String fileName) => '$_thumbDir/$fileName';
+
+  /// Home-screen helper: pulls just the first slide's thumbnail out of an
+  /// archive without rebuilding the whole Presentation. Returns null for
+  /// unreadable files, legacy saves without thumbs, or missing files.
+  static Uint8List? readFirstThumbnailSync(String filePath) {
+    try {
+      final bytes = File(filePath).readAsBytesSync();
+      final archive = ZipDecoder().decodeBytes(bytes);
+      final manifestFile = archive.findFile(manifestEntryName);
+      if (manifestFile == null) return null;
+      final manifest =
+          jsonDecode(utf8.decode(manifestFile.content)) as Map<String, dynamic>;
+      final slides = ((manifest['presentation'] as Map<String, dynamic>?)
+          ?['slides']) as List<dynamic>?;
+      if (slides == null || slides.isEmpty) return null;
+      final slideId = (slides.first as Map<String, dynamic>)['id'] as String?;
+      if (slideId == null) return null;
+      final thumbName = '$thumbPrefix$slideId.png';
+      final thumb = archive.findFile('$_thumbDir/$thumbName');
+      return thumb?.content;
+    } catch (_) {
+      return null;
+    }
+  }
 }
