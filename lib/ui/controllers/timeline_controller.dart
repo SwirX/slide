@@ -41,6 +41,10 @@ class TimelineController extends ChangeNotifier {
   double pxPerMs = 0.14;
   bool visible = false;
 
+  /// When on, edits made to an element while the bar is open and playback is
+  /// parked write keyframes automatically (see [elementEdited]).
+  bool autoKeyEnabled = true;
+
   String? selectedAnimId;
   String? selectedProperty;
   int? selectedKfIndex;
@@ -121,6 +125,11 @@ class TimelineController extends ChangeNotifier {
   }
 
   void togglePlay() => setPlaying(!playing);
+
+  void toggleAutoKey() {
+    autoKeyEnabled = !autoKeyEnabled;
+    notifyListeners();
+  }
 
   void toggleVisible() {
     visible = !visible;
@@ -254,25 +263,139 @@ class TimelineController extends ChangeNotifier {
 
     mutate(
       () {
-        final tracks = <AnimationTrack>[];
+        var tracks = anim.tracks;
         for (final t in anim.tracks) {
-          final kfs = [...t.keyframes];
-          final existing =
-              kfs.indexWhere((k) => (k.timeMs - localMs).abs() < 8);
-          final captured =
-              _captureKeyframeFor(anim.targetElementId, t.property, localMs);
-          if (existing >= 0) {
-            kfs[existing] = captured;
-          } else {
-            kfs.add(captured);
-            kfs.sort((a, b) => a.timeMs.compareTo(b.timeMs));
-          }
-          tracks.add(AnimationTrack(property: t.property, keyframes: kfs));
+          tracks = upsertKeyframe(
+            tracks,
+            t.property,
+            _captureKeyframeFor(anim.targetElementId, t.property, localMs),
+          );
         }
         slide.animations[animIndex] = anim.copyWith(tracks: tracks);
       },
       coalesceKey: 'pose:$animId:${localMs.round()}',
     );
+  }
+
+  /// Auto-keyframe hook: the editor calls this after any mutation that
+  /// changed an element's animatable values. While the keyframe bar is open
+  /// and playback is parked, every changed property that already has a track
+  /// gets a keyframe written at the playhead with the element's new value —
+  /// scrub somewhere, move the object, and the motion follows.
+  void elementEdited(String elementId, Set<String> properties) {
+    if (!autoKeyEnabled || !visible || playing || scrubbing) return;
+    if (properties.isEmpty) return;
+    final slide = slideOf();
+    if (slide == null) return;
+    for (final row in rows()) {
+      final anim = row.anim;
+      if (anim.targetElementId != elementId) continue;
+      final tracked =
+          properties.where((p) => trackOf(anim, p) != null).toSet();
+      if (tracked.isEmpty) continue;
+      final absStart = (row.startMs + anim.delayMs).toDouble();
+      // Outside its clip an edit belongs to the resting scene, not to the
+      // motion; only writes under the playhead make sense.
+      const eps = 0.5;
+      if (playheadMs < absStart - eps ||
+          playheadMs > absStart + anim.durationMs + eps) {
+        continue;
+      }
+      final localMs = (playheadMs - absStart)
+          .clamp(0.0, anim.durationMs.toDouble())
+          .toDouble();
+
+      mutate(
+        () {
+          final index = slide.animations.indexWhere((a) => a.id == anim.id);
+          if (index == -1) return;
+          var tracks = slide.animations[index].tracks;
+          for (final p in tracked) {
+            tracks = upsertKeyframe(
+                tracks, p, _captureKeyframeFor(elementId, p, localMs));
+          }
+          slide.animations[index] =
+              slide.animations[index].copyWith(tracks: tracks);
+        },
+        coalesceKey: 'auto-key:$elementId:${localMs.round()}',
+      );
+    }
+  }
+
+  /// Returns [tracks] with [kf] written on [property]: replaces the frame
+  /// within 8ms of [kf.timeMs], otherwise inserts in time order.
+  static List<AnimationTrack> upsertKeyframe(
+      List<AnimationTrack> tracks, String property, Keyframe kf) {
+    final trackIndex = tracks.indexWhere((t) => t.property == property);
+    if (trackIndex == -1) {
+      return [...tracks, AnimationTrack(property: property, keyframes: [kf])];
+    }
+    final kfs = [...tracks[trackIndex].keyframes];
+    final existing = kfs.indexWhere((k) => (k.timeMs - kf.timeMs).abs() < 8);
+    if (existing >= 0) {
+      kfs[existing] = kf;
+    } else {
+      kfs.add(kf);
+      kfs.sort((a, b) => a.timeMs.compareTo(b.timeMs));
+    }
+    return [
+      for (var i = 0; i < tracks.length; i++)
+        i == trackIndex
+            ? AnimationTrack(property: property, keyframes: kfs)
+            : tracks[i],
+    ];
+  }
+
+  /// Animatable properties whose values differ between two element states.
+  /// Used by auto-keyframing to know which tracked properties to write.
+  static Set<String> changedAnimatableProperties(
+      Element? before, Element? after) {
+    if (before == null || after == null) return const {};
+    final changed = <String>{};
+    void compare(double a, double b, String property) {
+      if ((a - b).abs() > 1e-9) changed.add(property);
+    }
+
+    final ab = before.boundingBox;
+    final bb = after.boundingBox;
+    if (ab.length >= 4 && bb.length >= 4) {
+      compare(ab[0], bb[0], 'x');
+      compare(ab[1], bb[1], 'y');
+      compare(ab[2], bb[2], 'width');
+      compare(ab[3], bb[3], 'height');
+    }
+    compare(before.rotation, after.rotation, 'rotation');
+    compare(before.opacity, after.opacity, 'opacity');
+    compare(before.cornerRadius, after.cornerRadius, 'cornerRadius');
+    if (before.fillColorHex != after.fillColorHex) changed.add('fillColor');
+    return changed;
+  }
+
+  /// Upserts a keyframe at the playhead for EVERY animatable property,
+  /// creating any missing tracks ("Key all" button). Running it again at
+  /// another time simply writes the next column of frames.
+  void keyAllProperties(String animId) {
+    final slide = slideOf();
+    if (slide == null) return;
+    final animIndex = slide.animations.indexWhere((a) => a.id == animId);
+    if (animIndex == -1) return;
+    final anim = slide.animations[animIndex];
+    final localMs = (playheadMs - scheduledStartOf(anim) - anim.delayMs)
+        .clamp(0, anim.durationMs.toDouble())
+        .toDouble();
+
+    mutate(
+      () {
+        var tracks = anim.tracks;
+        for (final p in [...numericProperties, ...colorProperties]) {
+          tracks = upsertKeyframe(
+              tracks, p, _captureKeyframeFor(anim.targetElementId, p, localMs));
+        }
+        slide.animations[animIndex] = anim.copyWith(tracks: tracks);
+      },
+      coalesceKey: 'key-all:$animId:${localMs.round()}',
+    );
+    selectKeyframeless(animId);
   }
 
   /// Adds/updates one keyframe on [property] at [globalMs] with the element's
@@ -290,30 +413,11 @@ class TimelineController extends ChangeNotifier {
 
     mutate(
       () {
-        final track = trackOf(anim, property);
-        final captured = _captureKeyframeFor(anim.targetElementId, property, localMs);
-        if (track == null) {
-          slide.animations[animIndex] = anim.copyWith(tracks: [
-            ...anim.tracks,
-            AnimationTrack(property: property, keyframes: [captured]),
-          ]);
-        } else {
-          final kfs = [...track.keyframes];
-          final existing =
-              kfs.indexWhere((k) => (k.timeMs - localMs).abs() < 8);
-          if (existing >= 0) {
-            kfs[existing] = captured;
-          } else {
-            kfs.add(captured);
-            kfs.sort((a, b) => a.timeMs.compareTo(b.timeMs));
-          }
-          final tracks = anim.tracks
-              .map((t) => t.property == property
-                  ? AnimationTrack(property: property, keyframes: kfs)
-                  : t)
-              .toList();
-          slide.animations[animIndex] = anim.copyWith(tracks: tracks);
-        }
+        final captured =
+            _captureKeyframeFor(anim.targetElementId, property, localMs);
+        slide.animations[animIndex] = anim.copyWith(
+          tracks: upsertKeyframe(anim.tracks, property, captured),
+        );
       },
       coalesceKey: null,
     );

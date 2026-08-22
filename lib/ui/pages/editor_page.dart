@@ -187,10 +187,52 @@ class _EditorPageState extends State<EditorPage>
     super.dispose();
   }
 
+  /// True while a nested auto-keyframe write is running inside [_mutate];
+  /// those writes are covered by the outer mutation's history entry.
+  bool _inAutoKeyWrite = false;
+
   void _mutate(VoidCallback mutation, {String? coalesceKey}) {
+    // A nested call is an auto-keyframe write inside an outer mutation; it
+    // must not snapshot, re-keyframe, or record its own history entry — the
+    // outer capture covers it so one undo step reverts pose and keyframes.
+    final nested = _inAutoKeyWrite;
+    final before = nested ? null : _autoKeySnapshot();
     setState(mutation);
-    if (_presentation != null) {
+    if (!nested) {
+      _inAutoKeyWrite = true;
+      try {
+        _maybeAutoKeyframe(before);
+      } finally {
+        _inAutoKeyWrite = false;
+      }
+    }
+    if (_presentation != null && !nested) {
       _history.capture(_presentation!, coalesceKey: coalesceKey);
+    }
+  }
+
+  /// Elements eligible for auto-keyframing, or null while the keyframe bar
+  /// is closed or the scene is playing/scrubbing (edits are impossible then,
+  /// and preview ticks must never be mistaken for pose changes).
+  Map<String, Element>? _autoKeySnapshot() {
+    if (!_timeline.visible || _timeline.playing || _timeline.scrubbing) {
+      return null;
+    }
+    final slide = _currentSlide;
+    if (slide == null) return null;
+    return {for (final e in slide.elements) e.id: e};
+  }
+
+  /// Diffs element poses across a mutation and hands every changed element
+  /// to the timeline so tracked properties get keyframed under the playhead.
+  void _maybeAutoKeyframe(Map<String, Element>? before) {
+    if (before == null) return;
+    final after = _autoKeySnapshot();
+    if (after == null) return;
+    for (final entry in after.entries) {
+      final changed = TimelineController.changedAnimatableProperties(
+          before[entry.key], entry.value);
+      if (changed.isNotEmpty) _timeline.elementEdited(entry.key, changed);
     }
   }
 
@@ -799,7 +841,9 @@ class _EditorPageState extends State<EditorPage>
   }
 
   /// File > Open: native picker, then swap this window's document.
+  /// Unsaved edits are resolved first — opening used to throw them away.
   Future<void> _showOpenDialog() async {
+    if (!await _resolveUnsavedChanges()) return;
     const XTypeGroup deckGroup = XTypeGroup(
       label: 'Slide decks',
       extensions: ['sldeck'],
@@ -1064,15 +1108,34 @@ class _EditorPageState extends State<EditorPage>
   void _duplicateSlide(int index) {
     if (_presentation == null) return;
     final Slide source = _presentation!.slides[index];
+    // Element ids are preserved on purpose: morph matching pairs elements by
+    // id across consecutive slides, so "duplicate then tweak" is what makes
+    // a morph transition move content instead of crossfading it. Box lists
+    // are cloned so in-place tweaks on either slide stay independent.
     final Slide copy = Slide(
       id: UniqueKey().toString(),
       title: source.title,
-      elements: source.elements
-          .map((element) => element.copyWithId(UniqueKey().toString()))
-          .toList(),
+      elements: [
+        for (final element in source.elements) _clonedForSlideCopy(element),
+      ],
       backgroundColorHex: source.backgroundColorHex,
+      animations: [
+        for (final anim in source.animations)
+          ElementAnimation(
+            id: anim.id,
+            targetElementId: anim.targetElementId,
+            trigger: anim.trigger,
+            delayMs: anim.delayMs,
+            durationMs: anim.durationMs,
+            tracks: [
+              for (final t in anim.tracks)
+                AnimationTrack(property: t.property, keyframes: [...t.keyframes]),
+            ],
+          ),
+      ],
       morphTransition: source.morphTransition,
       morphDurationMs: source.morphDurationMs,
+      morphLinks: Map<String, String>.from(source.morphLinks),
     );
     _mutate(() {
       final int insertAt = index + 1;
@@ -1085,6 +1148,18 @@ class _EditorPageState extends State<EditorPage>
     }, coalesceKey: 'duplicate-slide');
     _selectedElementIds.clear();
     _scheduleSlidePreviewCapture();
+  }
+
+  /// Same-id twin of [element] for slide duplication; only the box list is
+  /// cloned because every other field is replaced wholesale on edit.
+  Element _clonedForSlideCopy(Element element) {
+    final box = List<double>.from(element.boundingBox);
+    if (element is TextElement) return element.copyWith(boundingBox: box);
+    if (element is ImageElement) return element.copyWith(boundingBox: box);
+    if (element is ShapeElement) return element.copyWith(boundingBox: box);
+    if (element is PenElement) return element.copyWith(boundingBox: box);
+    if (element is GroupElement) return element.copyWith(boundingBox: box);
+    return element;
   }
 
   void _deleteSlide(int index) {

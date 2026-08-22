@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -44,20 +45,22 @@ class _PresentationPageState extends State<PresentationPage>
     _restartClock();
   }
 
-  @override
-  void didUpdateWidget(covariant PresentationPage old) {
-    super.didUpdateWidget(old);
-  }
-
   void _restartClock() {
     _elapsedMs = 0;
     _clickRuns.clear();
+    // A morph left over from an interrupted transition must not outlive the
+    // slide it belonged to; going back mid-morph would otherwise freeze the
+    // old pair overlay on top of the new slide.
+    _morphRun = null;
     final slide = _currentSlide;
     _timeline = slide == null
         ? null
         : SlideTimeline.build(slide.animations, includeOnClick: true);
     if (_ticker.isActive) _ticker.stop();
-    if ((_timeline?.totalMs ?? 0) > 0) _ticker.start();
+    // The ticker drives the morph clock too, so it must run even when the
+    // incoming slide has no animations of its own — otherwise _elapsedMs
+    // stays at zero and the transition freezes on its first frame.
+    if ((_timeline?.totalMs ?? 0) > 0 || _morphRun != null) _ticker.start();
   }
 
   void _onTick(Duration elapsed) {
@@ -116,25 +119,31 @@ class _PresentationPageState extends State<PresentationPage>
     if (_index < widget.presentation.slides.length - 1) {
       final from = _currentSlide!;
       final to = widget.presentation.slides[_index + 1];
-      _PendingMorph? pending;
-      if (from.morphTransition || to.morphTransition) {
-        final r = MorphEngine.pair(from, to);
-        pending = _PendingMorph(
-          pairs: r.pairs,
-          onlyFrom: r.onlyFrom,
-          onlyTo: r.onlyTo,
-          durationMs: from.morphDurationMs,
-        );
-      }
+      // Either endpoint may opt in; the duration comes from whichever slide
+      // actually declared the transition.
+      final durationMs =
+          from.morphTransition ? from.morphDurationMs : to.morphDurationMs;
       setState(() {
         _index += 1;
+        final r = MorphEngine.pair(from, to);
+        final hasContent =
+            r.pairs.isNotEmpty || r.onlyFrom.isNotEmpty || r.onlyTo.isNotEmpty;
+        // Assigned before the clock restarts so _restartClock sees the run
+        // and keeps the ticker alive for slides without animations.
+        if ((from.morphTransition || to.morphTransition) && hasContent) {
+          _morphRun = _MorphRun(
+            _PendingMorph(
+              pairs: r.pairs,
+              onlyFrom: r.onlyFrom,
+              onlyTo: r.onlyTo,
+              durationMs: durationMs,
+            ),
+            0,
+          );
+        } else {
+          _morphRun = null;
+        }
         _restartClock();
-        _morphRun = pending == null
-            ? null
-            : _MorphRun(
-                pending,
-                0,
-              );
       });
     } else {
       // Past the last slide: show the closing screen.
@@ -235,20 +244,29 @@ class _PresentationPageState extends State<PresentationPage>
 
 
   List<Widget> _morphChildren(_MorphRun run) {
-    final t =
-        (( _elapsedMs - run.startMs) / run.spec.durationMs).clamp(0.0, 1.0);
+    final raw =
+        ((_elapsedMs - run.startMs) / run.spec.durationMs).clamp(0.0, 1.0);
+    final t = Curves.easeInOut.transform(raw);
     final kids = <Widget>[];
     for (final pair in run.spec.pairs) {
       final box = MorphEngine.lerpBox(
           pair.from.boundingBox, pair.to.boundingBox, t);
+      Widget content = ElementContentView(element: pair.to);
+      final rotation =
+          MorphEngine.lerpRotation(pair.from.rotation, pair.to.rotation, t);
+      if (rotation != 0) {
+        // Track values are degrees, matching element.rotation.
+        content = Transform.rotate(angle: rotation * math.pi / 180, child: content);
+      }
       kids.add(Positioned(
         left: box[0],
         top: box[1],
         width: box[2],
         height: box[3],
         child: Opacity(
-          opacity: (pair.to.opacity * _fadeEdge(t)).clamp(0.0, 1.0),
-          child: ElementContentView(element: pair.to),
+          opacity: lerpDouble(pair.from.opacity, pair.to.opacity, t)!
+              .clamp(0.0, 1.0),
+          child: content,
         ),
       ));
     }
@@ -278,9 +296,6 @@ class _PresentationPageState extends State<PresentationPage>
     }
     return kids;
   }
-
-  double _fadeEdge(double t) =>
-      t < 0.15 ? Curves.easeOut.transform(t / 0.15) : 1.0;
 
   @override
   Widget build(BuildContext context) {

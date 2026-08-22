@@ -144,7 +144,29 @@ class _TimelinePanelState extends State<TimelinePanel> {
               color: Ds.textSecondary,
             ),
           ),
+          const SizedBox(width: 6),
+          GhostIconButton(
+            icon: Icons.motion_photos_on_outlined,
+            tooltip: c.autoKeyEnabled
+                ? 'Auto-key on — editing an object under the playhead '
+                    'writes keyframes'
+                : 'Auto-key off — edits never write keyframes',
+            size: 26,
+            iconSize: 15,
+            active: c.autoKeyEnabled,
+            onTap: () => setState(() => c.toggleAutoKey()),
+          ),
           const Spacer(),
+          if (c.selectedAnimId != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: FlatActionButton(
+                label: 'Key all',
+                icon: Icons.key_outlined,
+                expanded: false,
+                onTap: () => c.keyAllProperties(c.selectedAnimId!),
+              ),
+            ),
           if (c.selectedAnimId != null)
             Padding(
               padding: const EdgeInsets.only(right: 10),
@@ -383,24 +405,38 @@ class _TimelinePanelState extends State<TimelinePanel> {
 
   Future<void> _showTrackMenu(ClipRow row) async {
     final existing = row.anim.tracks.map((t) => t.property).toSet();
-    final options = <(String, String)>[
-      for (final p in TimelineController.numericProperties)
-        if (!existing.contains(p)) (p, TimelineController.propertyLabel(p)),
-      for (final p in TimelineController.colorProperties)
-        if (!existing.contains(p)) (p, TimelineController.propertyLabel(p)),
-    ];
-    if (options.isEmpty) return;
     final RenderBox box = context.findRenderObject()! as RenderBox;
     final picked = await showDsMenu<String>(
       context: context,
       position: box.localToGlobal(Offset(kLabelsWidth - 30, 90)),
       entries: [
-        for (final o in options)
-          MenuEntry(o.$1, 'Animate · ${o.$2}', icon: Icons.add_chart_rounded),
+        const MenuEntry('hdr', 'Keyframe at playhead', enabled: false),
+        const MenuBreak(),
+        // Tracked properties get another frame; untracked ones offer to
+        // start a track seeded with the element's current value.
+        for (final p in TimelineController.numericProperties)
+          existing.contains(p)
+              ? MenuEntry('kf:$p', TimelineController.propertyLabel(p),
+                  icon: Icons.key_outlined)
+              : MenuEntry(
+                  'track:$p',
+                  '${TimelineController.propertyLabel(p)} — new track',
+                  icon: Icons.add_chart_rounded),
+        for (final p in TimelineController.colorProperties)
+          existing.contains(p)
+              ? MenuEntry('kf:$p', TimelineController.propertyLabel(p),
+                  icon: Icons.key_outlined)
+              : MenuEntry(
+                  'track:$p',
+                  '${TimelineController.propertyLabel(p)} — new track',
+                  icon: Icons.add_chart_rounded),
       ],
     );
-    if (picked != null && mounted) {
-      c.addTrack(row.anim.id, picked);
+    if (picked == null || !mounted) return;
+    if (picked.startsWith('track:')) {
+      c.addTrack(row.anim.id, picked.substring(6));
+    } else if (picked.startsWith('kf:')) {
+      c.addKeyframeAt(row.anim.id, picked.substring(3), c.playheadMs);
     }
   }
 
