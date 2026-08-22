@@ -1064,15 +1064,34 @@ class _EditorPageState extends State<EditorPage>
   void _duplicateSlide(int index) {
     if (_presentation == null) return;
     final Slide source = _presentation!.slides[index];
+    // Element ids are preserved on purpose: morph matching pairs elements by
+    // id across consecutive slides, so "duplicate then tweak" is what makes
+    // a morph transition move content instead of crossfading it. Box lists
+    // are cloned so in-place tweaks on either slide stay independent.
     final Slide copy = Slide(
       id: UniqueKey().toString(),
       title: source.title,
-      elements: source.elements
-          .map((element) => element.copyWithId(UniqueKey().toString()))
-          .toList(),
+      elements: [
+        for (final element in source.elements) _clonedForSlideCopy(element),
+      ],
       backgroundColorHex: source.backgroundColorHex,
+      animations: [
+        for (final anim in source.animations)
+          ElementAnimation(
+            id: anim.id,
+            targetElementId: anim.targetElementId,
+            trigger: anim.trigger,
+            delayMs: anim.delayMs,
+            durationMs: anim.durationMs,
+            tracks: [
+              for (final t in anim.tracks)
+                AnimationTrack(property: t.property, keyframes: [...t.keyframes]),
+            ],
+          ),
+      ],
       morphTransition: source.morphTransition,
       morphDurationMs: source.morphDurationMs,
+      morphLinks: Map<String, String>.from(source.morphLinks),
     );
     _mutate(() {
       final int insertAt = index + 1;
@@ -1085,6 +1104,18 @@ class _EditorPageState extends State<EditorPage>
     }, coalesceKey: 'duplicate-slide');
     _selectedElementIds.clear();
     _scheduleSlidePreviewCapture();
+  }
+
+  /// Same-id twin of [element] for slide duplication; only the box list is
+  /// cloned because every other field is replaced wholesale on edit.
+  Element _clonedForSlideCopy(Element element) {
+    final box = List<double>.from(element.boundingBox);
+    if (element is TextElement) return element.copyWith(boundingBox: box);
+    if (element is ImageElement) return element.copyWith(boundingBox: box);
+    if (element is ShapeElement) return element.copyWith(boundingBox: box);
+    if (element is PenElement) return element.copyWith(boundingBox: box);
+    if (element is GroupElement) return element.copyWith(boundingBox: box);
+    return element;
   }
 
   void _deleteSlide(int index) {
