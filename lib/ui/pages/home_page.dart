@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
+import 'package:slide/ui/components/app_title_bar.dart';
 import 'package:slide/ui/theme/design.dart';
 
 /// Landing screen: start a deck, open one from disk, or jump back into a
@@ -95,6 +96,7 @@ class _HomePageState extends State<HomePage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const AppTitleBar(title: 'Slide'),
           _header(),
           Expanded(
             child: _recents.isEmpty
@@ -173,6 +175,12 @@ class _HomePageState extends State<HomePage> {
                         letterSpacing: -0.3,
                         color: Ds.textPrimary)),
                 const Spacer(),
+                GhostIconButton(
+                  icon: Icons.settings_outlined,
+                  tooltip: 'Settings',
+                  onTap: () => Navigator.of(context).pushNamed('/settings'),
+                ),
+                const SizedBox(width: 6),
                 FlatActionButton(
                   label: 'Open…',
                   icon: Icons.folder_open_outlined,
