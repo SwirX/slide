@@ -33,8 +33,8 @@ void main() {
       durationMs: 600,
       tracks: [
         AnimationTrack(property: 'opacity', keyframes: [
-          const Keyframe(timeMs: 0, value: 0),
-          const Keyframe(timeMs: 600, value: 1),
+          Keyframe(timeMs: 0, value: 0),
+          Keyframe(timeMs: 600, value: 1),
         ]),
       ],
     ));
@@ -55,7 +55,7 @@ void main() {
       tracks: [
         AnimationTrack(
           property: 'x',
-          keyframes: [const Keyframe(timeMs: 0, value: 0)],
+          keyframes: [Keyframe(timeMs: 0, value: 0)],
         ),
       ],
     ));
@@ -238,6 +238,69 @@ void main() {
       controller.toggleAutoKey();
       controller.elementEdited('a', {'x'});
       expect(slide.animations.first.tracks.length, 1);
+    });
+  });
+
+  group('multi keyframe selection', () {
+    AnimationTrack track(String property) => slide.animations.first
+        .tracks.firstWhere((t) => t.property == property);
+
+    test('click selects one, shift-click toggles into the set', () {
+      controller.selectSingleKf('anim1', 'opacity', 0);
+      expect(controller.selectedKfIds.length, 1);
+      expect(
+          controller.selectedKfIds, contains(track('opacity').keyframes[0].id));
+
+      controller.toggleKfInSelection('anim1', 'opacity', 1);
+      expect(controller.selectedKfIds.length, 2);
+
+      // Toggling again removes it.
+      controller.toggleKfInSelection('anim1', 'opacity', 1);
+      expect(controller.selectedKfIds.length, 1);
+    });
+
+    test('marquee range picks every frame under the band', () {
+      controller.seek(0);
+      controller.addTrack('anim1', 'x'); // one frame at 0
+      controller.selectKfsInRange(-10, 10);
+      // opacity @0 plus the fresh x @0.
+      expect(controller.selectedKfIds.length, 2);
+    });
+
+    test('copy then paste clones frames anchored at the playhead', () {
+      controller.selectSingleKf('anim1', 'opacity', 0);
+      controller.toggleKfInSelection('anim1', 'opacity', 1);
+      expect(controller.copySelectedKfs(), isTrue);
+
+      controller.seek(300);
+      final written = controller.pasteKfs();
+      expect(written, 2);
+      final kfs = track('opacity').keyframes;
+      // 0ms frame lands at 300; the 600ms clone clamps back onto the
+      // existing end frame instead of stacking a twin.
+      expect(kfs.length, 3);
+      expect(kfs.where((k) => k.timeMs == 300).length, 1);
+      expect(controller.kfSelectionCount, 2);
+    });
+
+    test('dragging a selection moves all its members within bounds', () {
+      controller.seek(0);
+      controller.addTrack('anim1', 'x'); // frame @0
+      controller.selectSingleKf('anim1', 'x', 0);
+      controller.toggleKfInSelection('anim1', 'opacity', 0);
+      controller.moveSelectedKfs(200);
+      expect(track('x').keyframes[0].timeMs, 200);
+      expect(track('opacity').keyframes[0].timeMs, 200);
+      // Unselected frames stay put.
+      expect(track('opacity').keyframes[1].timeMs, 600);
+    });
+
+    test('delete drops selected frames and empty tracks', () {
+      controller.selectSingleKf('anim1', 'opacity', 0);
+      controller.toggleKfInSelection('anim1', 'opacity', 1);
+      controller.deleteSelectedKfs();
+      expect(slide.animations.first.tracks, isEmpty);
+      expect(controller.selectedKfIds, isEmpty);
     });
   });
 
