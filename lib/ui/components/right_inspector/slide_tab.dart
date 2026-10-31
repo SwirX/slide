@@ -212,7 +212,7 @@ class _SwatchState extends State<_Swatch> {
 
 // ------------------------------------------------------------- morph links
 
-class _MorphLinksPanel extends StatelessWidget {
+class _MorphLinksPanel extends StatefulWidget {
   final List<Element> fromElements;
   final List<Element> toElements;
   final Map<String, String> links;
@@ -224,6 +224,15 @@ class _MorphLinksPanel extends StatelessWidget {
     required this.links,
     required this.onSet,
   });
+
+  @override
+  State<_MorphLinksPanel> createState() => _MorphLinksPanelState();
+}
+
+class _MorphLinksPanelState extends State<_MorphLinksPanel> {
+  /// Working copy: the dialog must re-render on every pick, otherwise the
+  /// dropdowns keep showing the value from when it opened.
+  late final Map<String, String> _links = Map.of(widget.links);
 
   @override
   Widget build(BuildContext context) {
@@ -253,7 +262,7 @@ class _MorphLinksPanel extends StatelessWidget {
               child: SingleChildScrollView(
                 child: Column(
                   children: [
-                    for (final e in fromElements)
+                    for (final e in widget.fromElements)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 3),
                         child: Row(
@@ -263,7 +272,8 @@ class _MorphLinksPanel extends StatelessWidget {
                               child: Text(
                                 '${e.name ?? e.type.name} · ${e.id.substring(0, 6)}',
                                 overflow: TextOverflow.ellipsis,
-                                style: Ds.tiny.copyWith(color: Ds.textSecondary),
+                                style:
+                                    Ds.tiny.copyWith(color: Ds.textSecondary),
                               ),
                             ),
                             const Icon(Icons.arrow_forward_rounded,
@@ -273,16 +283,23 @@ class _MorphLinksPanel extends StatelessWidget {
                               flex: 7,
                               child: SelectField<String?>(
                                 dense: true,
-                                value: links[e.id],
+                                value: _links[e.id],
                                 options: [
                                   (null as String?, '(auto by id)'),
-                                  for (final t in toElements)
+                                  for (final t in widget.toElements)
                                     (
                                       t.id,
                                       '${t.name ?? t.type.name} · ${t.id.substring(0, 6)}'
                                     ),
                                 ],
-                                onChanged: (id) => onSet?.call(e.id, id),
+                                onChanged: (id) => setState(() {
+                                  if (id == null) {
+                                    _links.remove(e.id);
+                                  } else {
+                                    _links[e.id] = id;
+                                  }
+                                  widget.onSet?.call(e.id, id);
+                                }),
                               ),
                             ),
                           ],
@@ -295,7 +312,8 @@ class _MorphLinksPanel extends StatelessWidget {
             const SizedBox(height: 16),
             Align(
               alignment: Alignment.centerRight,
-              child: PrimaryButton(label: 'Done', onTap: () => Navigator.of(context).pop()),
+              child: PrimaryButton(
+                  label: 'Done', onTap: () => Navigator.of(context).pop()),
             ),
           ],
         ),
