@@ -47,6 +47,57 @@ class _ElementWidgetState extends State<ElementWidget> {
   double _startRotationAngle = 0;
   bool pressed = false;
 
+  // Resize modifiers, read live so they can be pressed mid-drag.
+  //   Shift = keep the current aspect ratio (corner drags)
+  //   Alt   = resize symmetrically around the center (both sides move)
+  bool get _aspectLock => HardwareKeyboard.instance.isShiftPressed;
+  bool get _symmetric => HardwareKeyboard.instance.isAltPressed;
+
+  /// Shared corner-resize math. [corner] is (-1,-1)..(1,1); [dx]/[dy] are
+  /// raw pointer deltas since the drag started.
+  void _applyCornerResize(Alignment corner, double dx, double dy) {
+    final double rawW = _initialW + corner.x * dx;
+    final double rawH = _initialH + corner.y * dy;
+    double newW = rawW.clamp(30.0, 2000.0);
+    double newH = rawH.clamp(30.0, 2000.0);
+
+    if (_aspectLock && _initialH > 0) {
+      final ratio = _initialW / _initialH;
+      // The dominant axis drives; the other follows the initial ratio.
+      if ((rawW - _initialW).abs() >= (rawH - _initialH).abs()) {
+        newH = (newW / ratio).clamp(30.0, 2000.0);
+      } else {
+        newW = (newH * ratio).clamp(30.0, 2000.0);
+      }
+    }
+
+    double newX = _initialX + (corner.x < 0 ? _initialW - newW : 0);
+    double newY = _initialY + (corner.y < 0 ? _initialH - newH : 0);
+    if (_symmetric) {
+      newX = _initialX + (_initialW - newW) / 2;
+      newY = _initialY + (_initialH - newH) / 2;
+    }
+    widget.onUpdate(_copyElementBox([newX, newY, newW, newH]));
+  }
+
+  /// Shared single-axis resize. [positive] mirrors which side is dragged.
+  void _applyEdgeResize({required bool horizontal, required bool positive,
+      double dx = 0, double dy = 0}) {
+    if (horizontal) {
+      final delta = positive ? dx : -dx;
+      final newW = (_initialW + delta).clamp(20.0, 4000.0);
+      var newX = positive ? _initialX : _initialX + (_initialW - newW);
+      if (_symmetric) newX = _initialX + (_initialW - newW) / 2;
+      widget.onUpdate(_copyElementBox([newX, _initialY, newW, _initialH]));
+    } else {
+      final delta = positive ? dy : -dy;
+      final newH = (_initialH + delta).clamp(20.0, 4000.0);
+      var newY = positive ? _initialY : _initialY + (_initialH - newH);
+      if (_symmetric) newY = _initialY + (_initialH - newH) / 2;
+      widget.onUpdate(_copyElementBox([_initialX, newY, _initialW, newH]));
+    }
+  }
+
   Element _copyElementAnchors(double anchorX, double anchorY) {
     final e = widget.element;
     if (e is TextElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
@@ -94,37 +145,42 @@ class _ElementWidgetState extends State<ElementWidget> {
     required double y,
     required double w,
     required double h,
+    String tooltip = '',
   }) {
     final MouseCursor cursor = (handlePosition == Alignment.topLeft ||
             handlePosition == Alignment.bottomRight)
         ? SystemMouseCursors.resizeUpLeftDownRight
         : SystemMouseCursors.resizeUpRightDownLeft;
 
-    return MouseRegion(
-      cursor: cursor,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanStart: (details) {
-          _dragStartPos = details.globalPosition;
-          _initialX = x;
-          _initialY = y;
-          _initialW = w;
-          _initialH = h;
-        },
-        onPanUpdate: onPanUpdate,
-        onPanEnd: (_) => _dragStartPos = null,
-        child: Container(
-          width: 30,
-          height: 30,
-          color: Colors.transparent,
-          alignment: Alignment.center,
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 600),
+      child: MouseRegion(
+        cursor: cursor,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (details) {
+            _dragStartPos = details.globalPosition;
+            _initialX = x;
+            _initialY = y;
+            _initialW = w;
+            _initialH = h;
+          },
+          onPanUpdate: onPanUpdate,
+          onPanEnd: (_) => _dragStartPos = null,
           child: Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.blueAccent, width: 2),
+            width: 30,
+            height: 30,
+            color: Colors.transparent,
+            alignment: Alignment.center,
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.blueAccent, width: 2),
+              ),
             ),
           ),
         ),
@@ -140,30 +196,35 @@ class _ElementWidgetState extends State<ElementWidget> {
     required double y,
     required double w,
     required double h,
+    String tooltip = '',
   }) {
-    return MouseRegion(
-      cursor: horizontal
-          ? SystemMouseCursors.resizeLeftRight
-          : SystemMouseCursors.resizeUpDown,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanStart: (details) {
-          _dragStartPos = details.globalPosition;
-          _initialX = x;
-          _initialY = y;
-          _initialW = w;
-          _initialH = h;
-        },
-        onPanUpdate: onPanUpdate,
-        onPanEnd: (_) => _dragStartPos = null,
-        child: Center(
-          child: Container(
-            width: horizontal ? 5 : 22,
-            height: horizontal ? 22 : 5,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(3),
-              border: Border.all(color: Colors.blueAccent, width: 1.5),
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 600),
+      child: MouseRegion(
+        cursor: horizontal
+            ? SystemMouseCursors.resizeLeftRight
+            : SystemMouseCursors.resizeUpDown,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (details) {
+            _dragStartPos = details.globalPosition;
+            _initialX = x;
+            _initialY = y;
+            _initialW = w;
+            _initialH = h;
+          },
+          onPanUpdate: onPanUpdate,
+          onPanEnd: (_) => _dragStartPos = null,
+          child: Center(
+            child: Container(
+              width: horizontal ? 5 : 22,
+              height: horizontal ? 22 : 5,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(color: Colors.blueAccent, width: 1.5),
+              ),
             ),
           ),
         ),
@@ -444,16 +505,12 @@ class _ElementWidgetState extends State<ElementWidget> {
                   top: pad - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.topLeft,
+                    tooltip:
+                        'Resize · Shift keeps ratio · Alt from center',
                     onPanUpdate: (details) {
                       final dx = details.globalPosition.dx - _dragStartPos!.dx;
                       final dy = details.globalPosition.dy - _dragStartPos!.dy;
-
-                      final newW = (_initialW - dx).clamp(30.0, 2000.0);
-                      final newH = (_initialH - dy).clamp(30.0, 2000.0);
-                      final newX = _initialX + (_initialW - newW);
-                      final newY = _initialY + (_initialH - newH);
-
-                      widget.onUpdate(_copyElementBox([newX, newY, newW, newH]));
+                      _applyCornerResize(const Alignment(-1, -1), dx, dy);
                     },
                     x: x,
                     y: y,
@@ -467,17 +524,12 @@ class _ElementWidgetState extends State<ElementWidget> {
                   top: pad - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.topRight,
+                    tooltip:
+                        'Resize · Shift keeps ratio · Alt from center',
                     onPanUpdate: (details) {
                       final dx = details.globalPosition.dx - _dragStartPos!.dx;
                       final dy = details.globalPosition.dy - _dragStartPos!.dy;
-
-                      final newW = (_initialW + dx).clamp(30.0, 2000.0);
-                      final newH = (_initialH - dy).clamp(30.0, 2000.0);
-                      final newY = _initialY + (_initialH - newH);
-
-                      widget.onUpdate(
-                        _copyElementBox([_initialX, newY, newW, newH]),
-                      );
+                      _applyCornerResize(const Alignment(1, -1), dx, dy);
                     },
                     x: x,
                     y: y,
@@ -491,17 +543,12 @@ class _ElementWidgetState extends State<ElementWidget> {
                   top: pad + h - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.bottomLeft,
+                    tooltip:
+                        'Resize · Shift keeps ratio · Alt from center',
                     onPanUpdate: (details) {
                       final dx = details.globalPosition.dx - _dragStartPos!.dx;
                       final dy = details.globalPosition.dy - _dragStartPos!.dy;
-
-                      final newW = (_initialW - dx).clamp(30.0, 2000.0);
-                      final newH = (_initialH + dy).clamp(30.0, 2000.0);
-                      final newX = _initialX + (_initialW - newW);
-
-                      widget.onUpdate(
-                        _copyElementBox([newX, _initialY, newW, newH]),
-                      );
+                      _applyCornerResize(const Alignment(-1, 1), dx, dy);
                     },
                     x: x,
                     y: y,
@@ -515,16 +562,12 @@ class _ElementWidgetState extends State<ElementWidget> {
                   top: pad + h - 15,
                   child: _buildResizeHandle(
                     handlePosition: Alignment.bottomRight,
+                    tooltip:
+                        'Resize · Shift keeps ratio · Alt from center',
                     onPanUpdate: (details) {
                       final dx = details.globalPosition.dx - _dragStartPos!.dx;
                       final dy = details.globalPosition.dy - _dragStartPos!.dy;
-
-                      final newW = (_initialW + dx).clamp(30.0, 2000.0);
-                      final newH = (_initialH + dy).clamp(30.0, 2000.0);
-
-                      widget.onUpdate(
-                        _copyElementBox([_initialX, _initialY, newW, newH]),
-                      );
+                      _applyCornerResize(const Alignment(1, 1), dx, dy);
                     },
                     x: x,
                     y: y,
@@ -540,11 +583,10 @@ class _ElementWidgetState extends State<ElementWidget> {
                    top: pad + h / 2 - 11,
                    child: _buildEdgeHandle(
                      horizontal: true,
+                     tooltip: 'Width · Alt from center',
                      onPanUpdate: (details) {
                        final dx = details.globalPosition.dx - _dragStartPos!.dx;
-                       final newW = (_initialW - dx).clamp(20.0, 4000.0);
-                       final newX = _initialX + (_initialW - newW);
-                       widget.onUpdate(_copyElementBox([newX, _initialY, newW, _initialH]));
+                       _applyEdgeResize(horizontal: true, positive: false, dx: dx);
                      },
                      x: x,
                      y: y,
@@ -558,10 +600,10 @@ class _ElementWidgetState extends State<ElementWidget> {
                    top: pad + h / 2 - 11,
                    child: _buildEdgeHandle(
                      horizontal: true,
+                     tooltip: 'Width · Alt from center',
                      onPanUpdate: (details) {
                        final dx = details.globalPosition.dx - _dragStartPos!.dx;
-                       final newW = (_initialW + dx).clamp(20.0, 4000.0);
-                       widget.onUpdate(_copyElementBox([_initialX, _initialY, newW, _initialH]));
+                       _applyEdgeResize(horizontal: true, positive: true, dx: dx);
                      },
                      x: x,
                      y: y,
@@ -575,11 +617,10 @@ class _ElementWidgetState extends State<ElementWidget> {
                    top: pad - 2,
                    child: _buildEdgeHandle(
                      horizontal: false,
+                     tooltip: 'Height · Alt from center',
                      onPanUpdate: (details) {
                        final dy = details.globalPosition.dy - _dragStartPos!.dy;
-                       final newH = (_initialH - dy).clamp(20.0, 4000.0);
-                       final newY = _initialY + (_initialH - newH);
-                       widget.onUpdate(_copyElementBox([_initialX, newY, _initialW, newH]));
+                       _applyEdgeResize(horizontal: false, positive: false, dy: dy);
                      },
                      x: x,
                      y: y,
@@ -593,10 +634,10 @@ class _ElementWidgetState extends State<ElementWidget> {
                    top: pad + h - 3,
                    child: _buildEdgeHandle(
                      horizontal: false,
+                     tooltip: 'Height · Alt from center',
                      onPanUpdate: (details) {
                        final dy = details.globalPosition.dy - _dragStartPos!.dy;
-                       final newH = (_initialH + dy).clamp(20.0, 4000.0);
-                       widget.onUpdate(_copyElementBox([_initialX, _initialY, _initialW, newH]));
+                       _applyEdgeResize(horizontal: false, positive: true, dy: dy);
                      },
                      x: x,
                      y: y,
@@ -604,7 +645,7 @@ class _ElementWidgetState extends State<ElementWidget> {
                      h: h,
                    ),
                  ),
-              ],
+               ],
             ],
           ),
         ),
