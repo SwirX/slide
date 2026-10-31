@@ -91,6 +91,7 @@ class _EditorPageState extends State<EditorPage>
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
   Offset? _dragStartGlobalPosition;
+  List<double>? _previewDragBase;
   Offset? _marqueeStart;
   Offset? _marqueeCurrent;
   bool _isLeftOpen = true;
@@ -121,12 +122,15 @@ class _EditorPageState extends State<EditorPage>
     _timeline.tick(delta);
   }
 
-  /// While the timeline plays or is being scrubbed, the canvas shows the
-  /// composed animation state instead of the editable scene.
+  /// While the timeline is visible the canvas composes the animation state
+  /// at the playhead — moving the ruler previews the motion without
+  /// pressing play. Playback/scrub are just special cases of that.
   double? get _previewTimeMs =>
-      _timeline.visible && (_timeline.playing || _timeline.scrubbing)
-          ? _timeline.playheadMs
-          : null;
+      _timeline.visible ? _timeline.playheadMs : null;
+
+  /// True while the motion itself is running or being scrubbed; used to
+  /// gate thumbnail capture (which must shoot the resting scene).
+  bool get _motionBusy => _timeline.playing || _timeline.scrubbing;
 
   void _maybeStartMiddleMousePan(PointerDownEvent event) {
     if (event.buttons == kMiddleMouseButton) {
@@ -187,16 +191,11 @@ class _EditorPageState extends State<EditorPage>
   }
 
   /// Periodic crash safety net: quietly writes the deck while it differs
-  /// from the last saved copy. Never fires mid-playback or during a scrub,
-  /// when the document may be showing preview poses.
+  /// from the last saved copy. Pauses during live motion (playback/scrub)
+  /// and thumbnail capture, but a parked playhead is fair game.
   Future<void> _autosaveTick() async {
     if (!_hasUnsavedChanges || _isUntitledDeck || !mounted) return;
-    if (_timeline.playing ||
-        _timeline.scrubbing ||
-        _previewTimeMs != null ||
-        _capturingPreview) {
-      return;
-    }
+    if (_motionBusy || _capturingPreview) return;
     await _writeDeck(_lastDeckSaveMode, quiet: true);
   }
 
@@ -640,7 +639,9 @@ class _EditorPageState extends State<EditorPage>
   Future<void> _captureSlidePreview() async {
     if (_currentSlide == null ||
         _capturingPreview ||
-        _previewTimeMs != null) {
+        // While the keyframe bar is open the stage may show an animated
+        // pose rather than the resting scene — never shoot then.
+        _timeline.visible) {
       return;
     }
     _capturingPreview = true;
@@ -1175,6 +1176,8 @@ class _EditorPageState extends State<EditorPage>
       morphTransition: source.morphTransition,
       morphDurationMs: source.morphDurationMs,
       morphLinks: Map<String, String>.from(source.morphLinks),
+      // Seed the strip instantly; a fresh capture overwrites it shortly.
+      thumbnailBytes: source.thumbnailBytes,
     );
     _mutate(() {
       final int insertAt = index + 1;
@@ -2311,13 +2314,13 @@ class _EditorPageState extends State<EditorPage>
       onSetMorphLink: (fromId, toId) {
         final slide = _currentSlide;
         if (slide == null) return;
-        setState(() {
+        _mutate(() {
           if (toId == null) {
             slide.morphLinks.remove(fromId);
           } else {
             slide.morphLinks[fromId] = toId;
           }
-        });
+        }, coalesceKey: 'morph-link:$fromId');
       },
       onOpenCurveManager: () {
         if (_presentation == null) return;
@@ -2457,31 +2460,61 @@ class _EditorPageState extends State<EditorPage>
     final states = tl.statesAt(_previewTimeMs!);
     return [
       for (final element in slide.elements)
-        _animatedElement(element, states[element.id]),
+        _previewElement(element, states[element.id]),
     ];
   }
 
-  Widget _animatedElement(Element element, ElementAnimState? st) {
+  /// Preview-mode element: positioned by its animated state at the playhead
+  /// but still interactive — tapping selects, dragging moves the element's
+  /// base pose so auto-keyframing writes the motion under the playhead.
+  Widget _previewElement(Element element, ElementAnimState? st) {
     final b = element.boundingBox;
+    final left = st?.x ?? b[0];
+    final top = st?.y ?? b[1];
     Widget content = ElementContentView(element: element);
-    if (st != null) {
-      if (st.rotation != null) {
-        content = Transform.rotate(
-            angle: st.rotation! * math.pi / 180, child: content);
-      }
-      if (st.opacity != null) {
-        content = Opacity(opacity: st.opacity!.clamp(0.0, 1.0), child: content);
-      }
-      return Positioned(
-        left: st.x ?? b[0],
-        top: st.y ?? b[1],
-        width: st.width ?? b[2],
-        height: st.height ?? b[3],
-        child: content,
-      );
+    if (st?.rotation != null) {
+      // Track values are degrees, matching element.rotation.
+      content =
+          Transform.rotate(angle: st!.rotation! * math.pi / 180, child: content);
+    }
+    if (st?.opacity != null) {
+      content = Opacity(
+          opacity: st!.opacity!.clamp(0.0, 1.0), child: content);
     }
     return Positioned(
-        left: b[0], top: b[1], width: b[2], height: b[3], child: content);
+      left: left,
+      top: top,
+      width: st?.width ?? b[2],
+      height: st?.height ?? b[3],
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _handleElementSelection(element.id),
+        onPanStart: (d) {
+          _dragStartGlobalPosition = d.globalPosition;
+          _previewDragBase = List<double>.from(b);
+          _handleElementSelection(element.id);
+        },
+        onPanUpdate: (d) {
+          final start = _dragStartGlobalPosition;
+          final base = _previewDragBase;
+          if (start == null || base == null) return;
+          final delta = d.globalPosition - start;
+          _mutate(
+            () => _currentSlide?.updateElement(_copyBox(element,
+                [base[0] + delta.dx, base[1] + delta.dy, base[2], base[3]])),
+            coalesceKey: 'edit:${element.id}',
+          );
+        },
+        onPanEnd: (_) {
+          _dragStartGlobalPosition = null;
+          _previewDragBase = null;
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.move,
+          child: content,
+        ),
+      ),
+    );
   }
 }
 

@@ -125,25 +125,29 @@ class _PresentationPageState extends State<PresentationPage>
           from.morphTransition ? from.morphDurationMs : to.morphDurationMs;
       setState(() {
         _index += 1;
-        final r = MorphEngine.pair(from, to);
-        final hasContent =
-            r.pairs.isNotEmpty || r.onlyFrom.isNotEmpty || r.onlyTo.isNotEmpty;
-        // Assigned before the clock restarts so _restartClock sees the run
-        // and keeps the ticker alive for slides without animations.
-        if ((from.morphTransition || to.morphTransition) && hasContent) {
-          _morphRun = _MorphRun(
-            _PendingMorph(
-              pairs: r.pairs,
-              onlyFrom: r.onlyFrom,
-              onlyTo: r.onlyTo,
-              durationMs: durationMs,
-            ),
-            0,
-          );
-        } else {
-          _morphRun = null;
-        }
+        // The clock reset clears any stale run first; the fresh morph run is
+        // assigned AFTER it (assigning before would be wiped again) and the
+        // ticker is then guaranteed to keep driving the transition even for
+        // slides without their own animations.
         _restartClock();
+        if (from.morphTransition || to.morphTransition) {
+          final r = MorphEngine.pair(from, to);
+          final hasContent = r.pairs.isNotEmpty ||
+              r.onlyFrom.isNotEmpty ||
+              r.onlyTo.isNotEmpty;
+          if (hasContent) {
+            _morphRun = _MorphRun(
+              _PendingMorph(
+                pairs: r.pairs,
+                onlyFrom: r.onlyFrom,
+                onlyTo: r.onlyTo,
+                durationMs: durationMs,
+              ),
+              0,
+            );
+            if (!_ticker.isActive) _ticker.start();
+          }
+        }
       });
     } else {
       // Past the last slide: show the closing screen.
