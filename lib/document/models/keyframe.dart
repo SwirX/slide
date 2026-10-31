@@ -1,9 +1,13 @@
 /// A single keyframe on an animation track.
 ///
-/// [timeMs] positions the frame inside its parent animation timeline.
-/// Numeric properties store [value]; color properties store [colorHex] so a
-/// track can carry either without generics leaking into persistence.
+/// [id] gives every frame a stable identity across edits, undo snapshots and
+/// clipboard round-trips — multi-selection and move operations address frames
+/// by id, not list index. [timeMs] positions the frame inside its parent
+/// animation timeline. Numeric properties store [value]; color properties
+/// store [colorHex] so a track can carry either without generics leaking
+/// into persistence.
 class Keyframe {
+  final String id;
   final double timeMs;
   final double value;
   final String? colorHex;
@@ -12,20 +16,29 @@ class Keyframe {
   /// a built-in preset id or a deck-defined custom curve id.
   final String easingId;
 
-  const Keyframe({
+  static int _sequence = 0;
+
+  Keyframe({
+    String? id,
     required this.timeMs,
     required this.value,
     this.colorHex,
     this.easingId = 'linear',
-  });
+  }) : id = id ??
+            'kf-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-'
+                '${(_sequence++).toRadixString(36)}';
 
+  /// Identity survives every edit; only explicit [newId] re-keys a frame
+  /// (used when pasting clones).
   Keyframe copyWith({
     double? timeMs,
     double? value,
     String? colorHex,
     String? easingId,
+    String? newId,
   }) =>
       Keyframe(
+        id: newId ?? id,
         timeMs: timeMs ?? this.timeMs,
         value: value ?? this.value,
         colorHex: colorHex ?? this.colorHex,
@@ -33,6 +46,7 @@ class Keyframe {
       );
 
   Map<String, dynamic> toJson() => {
+        'id': id,
         'timeMs': timeMs,
         'value': value,
         if (colorHex != null) 'colorHex': colorHex,
@@ -40,6 +54,7 @@ class Keyframe {
       };
 
   factory Keyframe.fromJson(Map<String, dynamic> json) => Keyframe(
+        id: json['id'] as String?,
         timeMs: (json['timeMs'] as num?)?.toDouble() ?? 0,
         value: (json['value'] as num?)?.toDouble() ?? 0,
         colorHex: json['colorHex'] as String?,

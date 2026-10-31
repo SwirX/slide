@@ -7,8 +7,8 @@ void main() {
   group('AnimationEvaluator.numberAt', () {
     test('holds first and last values outside the track window', () {
       final track = AnimationTrack(property: 'x', keyframes: [
-        const Keyframe(timeMs: 100, value: 10),
-        const Keyframe(timeMs: 300, value: 30),
+        Keyframe(timeMs: 100, value: 10),
+        Keyframe(timeMs: 300, value: 30),
       ]);
       expect(AnimationEvaluator.numberAt(track, 0), 10);
       expect(AnimationEvaluator.numberAt(track, 999), 30);
@@ -16,24 +16,24 @@ void main() {
 
     test('linear easing interpolates proportionally', () {
       final track = AnimationTrack(property: 'x', keyframes: [
-        const Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
-        const Keyframe(timeMs: 200, value: 100, easingId: 'linear'),
+        Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
+        Keyframe(timeMs: 200, value: 100, easingId: 'linear'),
       ]);
       expect(AnimationEvaluator.numberAt(track, 50), closeTo(25, 0.5));
     });
 
     test('easeIn starts slower than linear at the quarter mark', () {
       final track = AnimationTrack(property: 'x', keyframes: [
-        const Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
-        const Keyframe(timeMs: 200, value: 100, easingId: 'easeIn'),
+        Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
+        Keyframe(timeMs: 200, value: 100, easingId: 'easeIn'),
       ]);
       expect(AnimationEvaluator.numberAt(track, 50), lessThan(20));
     });
 
     test('unsorted input is handled by sorting frames by time', () {
       final track = AnimationTrack(property: 'x', keyframes: [
-        const Keyframe(timeMs: 300, value: 30, easingId: 'linear'),
-        const Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
+        Keyframe(timeMs: 300, value: 30, easingId: 'linear'),
+        Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
       ]);
       expect(AnimationEvaluator.numberAt(track, 150), closeTo(15, 0.5));
     });
@@ -42,8 +42,8 @@ void main() {
   group('AnimationEvaluator.colorAt', () {
     test('lerps between hex colors mid-segment', () {
       final track = AnimationTrack(property: 'fillColor', keyframes: [
-        const Keyframe(timeMs: 0, value: 0, colorHex: '#000000'),
-        const Keyframe(timeMs: 100, value: 0, colorHex: '#FFFFFF',
+        Keyframe(timeMs: 0, value: 0, colorHex: '#000000'),
+        Keyframe(timeMs: 100, value: 0, colorHex: '#FFFFFF',
             easingId: 'linear'),
       ]);
       final mid = AnimationEvaluator.colorAt(track, 50)!;
@@ -52,8 +52,8 @@ void main() {
 
     test('returns endpoints exactly outside the window', () {
       final track = AnimationTrack(property: 'fillColor', keyframes: [
-        const Keyframe(timeMs: 0, value: 0, colorHex: '#FF0000'),
-        const Keyframe(timeMs: 100, value: 0, colorHex: '#00FF00'),
+        Keyframe(timeMs: 0, value: 0, colorHex: '#FF0000'),
+        Keyframe(timeMs: 100, value: 0, colorHex: '#00FF00'),
       ]);
       expect(AnimationEvaluator.colorAt(track, -5), '#FF0000');
       expect(AnimationEvaluator.colorAt(track, 500), '#00FF00');
@@ -61,7 +61,7 @@ void main() {
   });
 
   test('element animations round-trip through JSON', () {
-    const anim = ElementAnimation(
+    final anim = ElementAnimation(
       id: 'a1',
       targetElementId: 'el7',
       trigger: AnimationTrigger.afterPrevious,

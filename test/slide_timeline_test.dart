@@ -13,7 +13,7 @@ ElementAnimation _anim(String id, String target, AnimationTrigger trigger,
       durationMs: duration,
       tracks: [
         AnimationTrack(property: 'opacity', keyframes: [
-          const Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
+          Keyframe(timeMs: 0, value: 0, easingId: 'linear'),
           Keyframe(timeMs: duration.toDouble(), value: 1, easingId: 'linear'),
         ]),
       ],

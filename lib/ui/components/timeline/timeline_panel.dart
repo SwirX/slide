@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Element;
+import 'package:flutter/services.dart';
 
 import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/document/models/keyframe.dart';
@@ -44,11 +45,17 @@ class _TimelinePanelState extends State<TimelinePanel> {
   late final ScrollController _hScroll = ScrollController();
   final Set<String> _collapsedClips = {};
 
+  /// Keyboard scope for frame operations (copy/paste/select-all/delete);
+  /// grabbed on any lane interaction so canvas shortcuts stay untouched
+  /// until the user actually works in the timeline.
+  final FocusNode _kbFocus = FocusNode();
+
   TimelineController get c => widget.controller;
 
   @override
   void dispose() {
     _hScroll.dispose();
+    _kbFocus.dispose();
     super.dispose();
   }
 
@@ -77,27 +84,71 @@ class _TimelinePanelState extends State<TimelinePanel> {
     return AnimatedBuilder(
       animation: c,
       builder: (context, _) {
-        return Container(
-          height: 238,
-          decoration: const BoxDecoration(
-            color: Ds.panel,
-            border: Border(top: BorderSide(color: Ds.hairline)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _transport(),
-              const Hairline(),
-              Expanded(child: _body()),
-              if (_hasSelection()) ...[
-                const Hairline(),
-                _keyframeInspector(),
-              ],
-            ],
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyC, control: true):
+                () => c.copySelectedKfs(),
+            const SingleActivator(LogicalKeyboardKey.keyC, meta: true):
+                () => c.copySelectedKfs(),
+            const SingleActivator(LogicalKeyboardKey.keyV, control: true):
+                () => c.pasteKfs(),
+            const SingleActivator(LogicalKeyboardKey.keyV, meta: true):
+                () => c.pasteKfs(),
+            const SingleActivator(LogicalKeyboardKey.keyA, control: true): () {
+              final id = _anchorClipId();
+              if (id != null) c.selectAllKfsInClip(id);
+            },
+            const SingleActivator(LogicalKeyboardKey.keyA, meta: true): () {
+              final id = _anchorClipId();
+              if (id != null) c.selectAllKfsInClip(id);
+            },
+            const SingleActivator(LogicalKeyboardKey.delete):
+                c.deleteSelectedKfs,
+            const SingleActivator(LogicalKeyboardKey.escape):
+                c.clearKfSelection,
+          },
+          child: Focus(
+            focusNode: _kbFocus,
+            child: Container(
+              height: 238,
+              decoration: const BoxDecoration(
+                color: Ds.panel,
+                border: Border(top: BorderSide(color: Ds.hairline)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _transport(),
+                  const Hairline(),
+                  Expanded(child: _body()),
+                  if (c.kfSelectionCount > 1) ...[
+                    const Hairline(),
+                    _multiSelectionBar(),
+                  ] else if (_hasSelection()) ...[
+                    const Hairline(),
+                    _keyframeInspector(),
+                  ],
+                ],
+              ),
+            ),
           ),
         );
       },
     );
+  }
+
+  /// Clip that owns the current selection, or the selected clip — the paste
+  /// and select-all target.
+  String? _anchorClipId() {
+    if (c.selectedAnimId != null) return c.selectedAnimId;
+    for (final row in c.rows()) {
+      for (final track in row.anim.tracks) {
+        for (final kf in track.keyframes) {
+          if (c.selectedKfIds.contains(kf.id)) return row.anim.id;
+        }
+      }
+    }
+    return null;
   }
 
   bool _hasSelection() =>
@@ -201,6 +252,41 @@ class _TimelinePanelState extends State<TimelinePanel> {
                 onTap: () => c.capturePose(c.selectedAnimId!),
               ),
             ),
+          if (c.kfSelectionCount > 1) ...[
+            Text('${c.kfSelectionCount} frames',
+                style: TextStyle(
+                    fontFamily: Ds.family,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Ds.accent)),
+            const SizedBox(width: 4),
+            GhostIconButton(
+              icon: Icons.content_copy_rounded,
+              tooltip: 'Copy frames (Ctrl+C)',
+              size: 24,
+              iconSize: 14,
+              onTap: () => c.copySelectedKfs(),
+            ),
+          ],
+          if (c.hasKfClipboard)
+            GhostIconButton(
+              icon: Icons.content_paste_rounded,
+              tooltip: 'Paste frames at playhead (Ctrl+V)',
+              size: 24,
+              iconSize: 14,
+              onTap: () => c.pasteKfs(),
+            ),
+          if (c.kfSelectionCount > 0) ...[
+            GhostIconButton(
+              icon: Icons.delete_outline_rounded,
+              tooltip: 'Delete frames (Del)',
+              size: 24,
+              iconSize: 14,
+              danger: true,
+              onTap: c.deleteSelectedKfs,
+            ),
+            const SizedBox(width: 6),
+          ],
           SizedBox(
             width: 90,
             child: MiniSlider(
@@ -525,23 +611,31 @@ class _TimelinePanelState extends State<TimelinePanel> {
             property: track.property,
             keyframes: track.keyframes,
             absOffset: absStart + anim.delayMs,
-            selectedKfIndex: c.selectedAnimId == anim.id &&
-                    c.selectedProperty == track.property
-                ? c.selectedKfIndex
-                : null,
-            onSelectElement: widget.onSelectElement ??
-                (_) {},
+            selectedIds: c.selectedKfIds,
+            onSelectElement: widget.onSelectElement ?? (_) {},
+            onGrabFocus: _kbFocus.requestFocus,
+            onSelect: (i, additive) => additive
+                ? c.toggleKfInSelection(anim.id, track.property, i)
+                : c.selectSingleKf(anim.id, track.property, i),
+            onMarquee: (t0, t1, additive) =>
+                c.selectKfsInRange(t0, t1, additive: additive),
             onAddKeyframeAt: (globalMs) =>
                 c.addKeyframeAt(anim.id, track.property, globalMs),
-            onSelect: (i) => c.selectKeyframe(anim.id, track.property, i),
-            onMoveByPx: (i, dxPx) => c.moveKeyframe(
-                anim.id,
-                track.property,
-                i,
-                absStart +
-                    anim.delayMs +
-                    track.keyframes[i].timeMs +
-                    dxPx / c.pxPerMs),
+            onMoveByPx: (i, dxPx) {
+              final id = track.keyframes[i].id;
+              if (c.selectedKfIds.contains(id)) {
+                c.moveSelectedKfs(dxPx / c.pxPerMs);
+              } else {
+                c.moveKeyframe(
+                    anim.id,
+                    track.property,
+                    i,
+                    absStart +
+                        anim.delayMs +
+                        track.keyframes[i].timeMs +
+                        dxPx / c.pxPerMs);
+              }
+            },
             onContext: (i, position) =>
                 _keyframeMenu(anim.id, track, i, position),
           ),
@@ -581,6 +675,54 @@ class _TimelinePanelState extends State<TimelinePanel> {
   }
 
   // ---------------------------------------------------- keyframe inspector
+
+  /// Summary bar while several frames share the selection.
+  Widget _multiSelectionBar() {
+    final properties = <String>{};
+    for (final row in c.rows()) {
+      for (final track in row.anim.tracks) {
+        if (track.keyframes.any((k) => c.selectedKfIds.contains(k.id))) {
+          properties.add(track.property);
+        }
+      }
+    }
+    return SizedBox(
+      height: 46,
+      child: Row(
+        children: [
+          const SizedBox(width: 12),
+          const Icon(Icons.select_all_rounded, size: 15, color: Ds.accent),
+          const SizedBox(width: 9),
+          Text('${c.kfSelectionCount} frames selected',
+              style: TextStyle(
+                  fontFamily: Ds.family,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Ds.textPrimary)),
+          const SizedBox(width: 10),
+          Text(properties.map(TimelineController.propertyLabel).join(' · '),
+              overflow: TextOverflow.ellipsis,
+              style: Ds.tiny.copyWith(color: Ds.textTertiary)),
+          const Spacer(),
+          FlatActionButton(
+            label: 'Copy',
+            icon: Icons.content_copy_rounded,
+            expanded: false,
+            onTap: () => c.copySelectedKfs(),
+          ),
+          const SizedBox(width: 6),
+          FlatActionButton(
+            label: 'Delete',
+            icon: Icons.delete_outline_rounded,
+            expanded: false,
+            danger: true,
+            onTap: c.deleteSelectedKfs,
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+    );
+  }
 
   Widget _keyframeInspector() {
     final animId = c.selectedAnimId!;
@@ -781,16 +923,26 @@ class _ClipBarState extends State<_ClipBar> {
   }
 }
 
-class _TrackLane extends StatelessWidget {
+class _TrackLane extends StatefulWidget {
   final double pxPerMs;
   final String elementId;
   final String property;
   final List<Keyframe> keyframes;
   final double absOffset;
-  final int? selectedKfIndex;
+
+  /// Live multi-selection set from the controller (keyframe ids).
+  final Set<String> selectedIds;
   final ValueChanged<String> onSelectElement;
+  final VoidCallback onGrabFocus;
+
+  /// (index, additive) — additive comes from Shift/Ctrl at click time.
+  final void Function(int index, bool additive) onSelect;
+
+  /// Time-range marquee over the lane bed, in absolute clip milliseconds.
+  final void Function(double startMs, double endMs, bool additive) onMarquee;
+
+  /// Double-click on the bed: add a frame at that absolute clip time.
   final ValueChanged<double> onAddKeyframeAt;
-  final ValueChanged<int> onSelect;
   final void Function(int index, double dxPx) onMoveByPx;
   final void Function(int index, Offset position) onContext;
 
@@ -802,13 +954,24 @@ class _TrackLane extends StatelessWidget {
     required this.property,
     required this.keyframes,
     required this.absOffset,
-    required this.selectedKfIndex,
+    required this.selectedIds,
     required this.onSelectElement,
-    required this.onAddKeyframeAt,
+    required this.onGrabFocus,
     required this.onSelect,
+    required this.onMarquee,
+    required this.onAddKeyframeAt,
     required this.onMoveByPx,
     required this.onContext,
   });
+
+  @override
+  State<_TrackLane> createState() => _TrackLaneState();
+}
+
+class _TrackLaneState extends State<_TrackLane> {
+  double? _bandX0;
+  double? _bandX1;
+  bool _marqueeAdditive = false;
 
   /// Frames that share a timestamp (possible in decks saved before the
   /// epsilon rule) would stack perfectly and bury each other; nudging each
@@ -816,12 +979,19 @@ class _TrackLane extends StatelessWidget {
   double _tieShift(int index) {
     var shift = 0.0;
     for (var j = 0; j < index; j++) {
-      if ((keyframes[j].timeMs - keyframes[index].timeMs).abs() < 0.01) {
+      if ((widget.keyframes[j].timeMs - widget.keyframes[index].timeMs)
+              .abs() <
+          0.01) {
         shift += 5;
       }
     }
     return shift;
   }
+
+  double get _bandLeft =>
+      _bandX0 == null || _bandX1 == null ? 0 : math.min(_bandX0!, _bandX1!);
+  double get _bandWidth =>
+      _bandX0 == null || _bandX1 == null ? 0 : (_bandX0! - _bandX1!).abs();
 
   @override
   Widget build(BuildContext context) {
@@ -837,32 +1007,83 @@ class _TrackLane extends StatelessWidget {
             ),
           ),
         ),
-        // Double-click bed adds a frame at that moment.
+        // Drag bed: marquee-selects frames across the time range; a
+        // double-click still drops a new frame at that moment.
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onPanStart: (d) {
+              widget.onGrabFocus();
+              setState(() {
+                _bandX0 = d.localPosition.dx;
+                _bandX1 = d.localPosition.dx;
+                _marqueeAdditive =
+                    HardwareKeyboard.instance.isShiftPressed;
+              });
+            },
+            onPanUpdate: (d) {
+              if (_bandX0 == null) return;
+              setState(() => _bandX1 = d.localPosition.dx);
+              final t0 = (_bandX0! - _TrackLane.kPad) / widget.pxPerMs +
+                  widget.absOffset;
+              final t1 = (d.localPosition.dx - _TrackLane.kPad) /
+                  widget.pxPerMs +
+                  widget.absOffset;
+              widget.onMarquee(
+                  math.min(t0, t1), math.max(t0, t1), _marqueeAdditive);
+            },
+            onPanEnd: (_) => setState(() {
+              _bandX0 = null;
+              _bandX1 = null;
+            }),
             onDoubleTapDown: (d) =>
-                onAddKeyframeAt(((d.localPosition.dx - kPad) / pxPerMs)),
+                widget.onAddKeyframeAt((d.localPosition.dx -
+                        _TrackLane.kPad) /
+                    widget.pxPerMs +
+                    widget.absOffset),
             onDoubleTap: () {},
             child: const SizedBox.expand(),
           ),
         ),
-        for (var i = 0; i < keyframes.length; i++)
+        for (var i = 0; i < widget.keyframes.length; i++)
           Positioned(
-            left: kPad +
-                (absOffset + keyframes[i].timeMs) * pxPerMs -
+            left: _TrackLane.kPad +
+                (widget.absOffset + widget.keyframes[i].timeMs) *
+                    widget.pxPerMs -
                 5 +
                 _tieShift(i),
             top: 5,
             width: 11,
             height: 11,
             child: _Diamond(
-              index: i,
-              selected: selectedKfIndex == i,
-              onSelect: () => onSelect(i),
-              onDragStart: () => onSelectElement(elementId),
-              onMoveByPx: (dx) => onMoveByPx(i, dx),
-              onContext: (pos) => onContext(i, pos),
+              id: widget.keyframes[i].id,
+              selected: widget.selectedIds.contains(widget.keyframes[i].id),
+              onTap: () {
+                widget.onGrabFocus();
+                widget.onSelectElement(widget.elementId);
+                final additive = HardwareKeyboard.instance.isShiftPressed ||
+                    HardwareKeyboard.instance.isControlPressed ||
+                    HardwareKeyboard.instance.isMetaPressed;
+                widget.onSelect(i, additive);
+              },
+              onDragStart: () => widget.onSelectElement(widget.elementId),
+              onMoveByPx: (dx) => widget.onMoveByPx(i, dx),
+              onContext: (pos) => widget.onContext(i, pos),
+            ),
+          ),
+        // Marquee band overlay.
+        if (_bandX0 != null && _bandX1 != null)
+          Positioned(
+            left: _bandLeft,
+            top: 2,
+            width: _bandWidth,
+            height: 18,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Ds.accent.withValues(alpha: 0.18),
+                border: Border.all(color: Ds.accent.withValues(alpha: 0.6)),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
       ],
@@ -871,9 +1092,10 @@ class _TrackLane extends StatelessWidget {
 }
 
 class _Diamond extends StatefulWidget {
-  final int index;
+  /// Stable keyframe identity; selection state is derived from it.
+  final String id;
   final bool selected;
-  final VoidCallback onSelect;
+  final VoidCallback onTap;
 
   /// Fired when a drag begins so the owning clip's element becomes the
   /// canvas selection and the scene previews the pose under the playhead.
@@ -882,9 +1104,9 @@ class _Diamond extends StatefulWidget {
   final void Function(Offset) onContext;
 
   const _Diamond({
-    required this.index,
+    required this.id,
     required this.selected,
-    required this.onSelect,
+    required this.onTap,
     this.onDragStart,
     required this.onMoveByPx,
     required this.onContext,
@@ -905,7 +1127,7 @@ class _DiamondState extends State<_Diamond> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onSelect,
+        onTap: widget.onTap,
         onSecondaryTapUp: (d) => widget.onContext(d.globalPosition),
         onHorizontalDragStart: (_) => widget.onDragStart?.call(),
         onHorizontalDragUpdate: (d) => widget.onMoveByPx(d.delta.dx),

@@ -22,7 +22,7 @@ void main() {
       targetElementId: 'a',
       durationMs: 600,
       tracks: [
-        AnimationTrack(property: 'opacity', keyframes: const [
+        AnimationTrack(property: 'opacity', keyframes: [
           Keyframe(timeMs: 0, value: 0),
           Keyframe(timeMs: 300, value: 0.5),
           Keyframe(timeMs: 600, value: 1),

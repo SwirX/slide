@@ -49,6 +49,16 @@ class TimelineController extends ChangeNotifier {
   String? selectedProperty;
   int? selectedKfIndex;
 
+  /// Ids of every selected keyframe across the slide (multi-selection).
+  /// The legacy [selectedProperty]/[selectedKfIndex] pair mirrors the most
+  /// recently clicked frame for the single-frame inspector.
+  final Set<String> selectedKfIds = {};
+
+  /// Internal keyframe clipboard: property + local time + frame data.
+  List<({String property, double timeMs, Keyframe kf})> _kfClipboard = [];
+  bool get hasKfClipboard => _kfClipboard.isNotEmpty;
+  int get kfSelectionCount => selectedKfIds.length;
+
   TimelineController({
     required this.slideOf,
     required this.mutate,
@@ -166,6 +176,7 @@ class TimelineController extends ChangeNotifier {
     selectedAnimId = null;
     selectedProperty = null;
     selectedKfIndex = null;
+    selectedKfIds.clear();
     notifyListeners();
   }
 
@@ -357,7 +368,15 @@ class TimelineController extends ChangeNotifier {
     final kfs = [...tracks[trackIndex].keyframes];
     final existing = kfs.indexWhere((k) => (k.timeMs - kf.timeMs).abs() < 8);
     if (existing >= 0) {
-      kfs[existing] = kf;
+      // The overwritten frame keeps its identity so selections and the
+      // inspector stay anchored across rewrites.
+      kfs[existing] = Keyframe(
+        id: kfs[existing].id,
+        timeMs: kf.timeMs,
+        value: kf.value,
+        colorHex: kf.colorHex,
+        easingId: kf.easingId,
+      );
     } else {
       kfs.add(kf);
       kfs.sort((a, b) => a.timeMs.compareTo(b.timeMs));
@@ -617,7 +636,241 @@ class TimelineController extends ChangeNotifier {
     );
   }
 
-  // ------------------------------------------------------------------ clips
+  // ---------------------------------------------------- multi keyframe ops
+
+  /// Clicks a diamond.
+  void selectSingleKf(String animId, String property, int kfIndex) {
+    final slide = slideOf();
+    selectedKfIds.clear();
+    final anim =
+        slide?.animations.where((a) => a.id == animId).firstOrNull;
+    final track = anim == null ? null : trackOf(anim, property);
+    if (track != null && kfIndex < track.keyframes.length) {
+      selectedKfIds.add(track.keyframes[kfIndex].id);
+    }
+    selectKeyframe(animId, property, kfIndex);
+  }
+
+  void toggleKfInSelection(String animId, String property, int kfIndex) {
+    final slide = slideOf();
+    if (slide == null) return;
+    final anim = slide.animations.where((a) => a.id == animId).firstOrNull;
+    final track = anim == null ? null : trackOf(anim, property);
+    if (track == null || kfIndex >= track.keyframes.length) return;
+    final id = track.keyframes[kfIndex].id;
+    selectedKfIds.contains(id)
+        ? selectedKfIds.remove(id)
+        : selectedKfIds.add(id);
+    // The clicked frame stays the inspector's subject either way.
+    selectKeyframe(animId, property, kfIndex);
+    notifyListeners();
+  }
+
+  /// Selects every frame whose absolute clip time falls inside
+  /// [[startMs], [endMs]] — the lane marquee band spans time across all
+  /// clips, matching how motion editors treat a time range.
+  void selectKfsInRange(double startMs, double endMs,
+      {bool additive = false}) {
+    if (!additive) selectedKfIds.clear();
+    for (final row in rows()) {
+      final absOffset = (row.startMs + row.anim.delayMs).toDouble();
+      for (final track in row.anim.tracks) {
+        for (final kf in track.keyframes) {
+          final t = absOffset + kf.timeMs;
+          if (t >= startMs - 1 && t <= endMs + 1) selectedKfIds.add(kf.id);
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  void selectAllKfsInClip(String animId) {
+    selectedKfIds.clear();
+    final anim =
+        slideOf()?.animations.where((a) => a.id == animId).firstOrNull;
+    if (anim == null) return;
+    for (final track in anim.tracks) {
+      selectedKfIds.addAll(track.keyframes.map((k) => k.id));
+    }
+    notifyListeners();
+  }
+
+  void clearKfSelection() {
+    if (selectedKfIds.isEmpty) return;
+    selectedKfIds.clear();
+    notifyListeners();
+  }
+
+  /// Moves every selected frame by [deltaMs] (a per-clip local shift — all
+  /// clips share the playhead scale). The shift clamps so no frame crosses
+  /// an unselected neighbour or leaves its clip; relative order inside the
+  /// selection is preserved.
+  void moveSelectedKfs(double deltaMs) {
+    if (selectedKfIds.isEmpty || deltaMs == 0) return;
+    final slide = slideOf();
+    if (slide == null) return;
+
+    double feasible = deltaMs;
+    for (final row in rows()) {
+      for (final track in row.anim.tracks) {
+        final sorted = [...track.keyframes]
+          ..sort((a, b) => a.timeMs.compareTo(b.timeMs));
+        for (var i = 0; i < sorted.length; i++) {
+          final kf = sorted[i];
+          if (!selectedKfIds.contains(kf.id)) continue;
+          final prev = i > 0 && !selectedKfIds.contains(sorted[i - 1].id)
+              ? sorted[i - 1].timeMs + 1.0
+              : 0.0;
+          final next = i < sorted.length - 1 &&
+                  !selectedKfIds.contains(sorted[i + 1].id)
+              ? sorted[i + 1].timeMs - 1.0
+              : row.anim.durationMs.toDouble();
+          if (deltaMs < 0) {
+            final room = kf.timeMs - prev;
+            if (room < -deltaMs) feasible = math.max(feasible, -room);
+          } else {
+            final room = next - kf.timeMs;
+            if (room < deltaMs) feasible = math.min(feasible, room);
+          }
+        }
+      }
+    }
+
+    mutate(
+      () {
+        for (var i = 0; i < slide.animations.length; i++) {
+          final anim = slide.animations[i];
+          var touched = false;
+          final tracks = <AnimationTrack>[];
+          for (final track in anim.tracks) {
+            final hasSelected =
+                track.keyframes.any((k) => selectedKfIds.contains(k.id));
+            if (!hasSelected) {
+              tracks.add(track);
+              continue;
+            }
+            touched = true;
+            tracks.add(AnimationTrack(
+              property: track.property,
+              keyframes: track.keyframes
+                  .map((k) => selectedKfIds.contains(k.id)
+                      ? k.copyWith(timeMs: k.timeMs + feasible)
+                      : k)
+                  .toList()
+                ..sort((a, b) => a.timeMs.compareTo(b.timeMs)),
+            ));
+          }
+          if (touched) {
+            slide.animations[i] = anim.copyWith(tracks: tracks);
+          }
+        }
+      },
+      coalesceKey: 'kf-move-multi:${feasible.round()}',
+    );
+    notifyListeners();
+  }
+
+  /// Removes every selected frame; tracks that end up empty are dropped.
+  void deleteSelectedKfs() {
+    if (selectedKfIds.isEmpty) return;
+    final slide = slideOf();
+    if (slide == null) return;
+    mutate(
+      () {
+        for (var i = 0; i < slide.animations.length; i++) {
+          final anim = slide.animations[i];
+          final tracks = <AnimationTrack>[];
+          for (final track in anim.tracks) {
+            final remaining =
+                track.keyframes.where((k) => !selectedKfIds.contains(k.id));
+            if (remaining.isEmpty) continue;
+            tracks.add(AnimationTrack(
+                property: track.property, keyframes: remaining.toList()));
+          }
+          slide.animations[i] = anim.copyWith(tracks: tracks);
+        }
+      },
+      coalesceKey: null,
+    );
+    clearSelection();
+  }
+
+  /// Copies the selected frames into the internal clipboard. Times are kept
+  /// as-is; paste re-anchors them under the playhead.
+  bool copySelectedKfs() {
+    if (selectedKfIds.isEmpty) return false;
+    final copied = <({String property, double timeMs, Keyframe kf})>[];
+    for (final row in rows()) {
+      for (final track in row.anim.tracks) {
+        for (final kf in track.keyframes) {
+          if (selectedKfIds.contains(kf.id)) {
+            copied.add((property: track.property, timeMs: kf.timeMs, kf: kf));
+          }
+        }
+      }
+    }
+    if (copied.isEmpty) return false;
+    _kfClipboard = copied;
+    return true;
+  }
+
+  /// Pastes clipboard frames onto [targetAnimId] (defaults to the selected
+  /// clip), anchored so the earliest copied frame lands at the playhead.
+  /// Returns the number of frames written.
+  int pasteKfs([String? targetAnimId]) {
+    if (_kfClipboard.isEmpty) return 0;
+    final slide = slideOf();
+    if (slide == null) return 0;
+    final animId = targetAnimId ?? selectedAnimId;
+    if (animId == null) return 0;
+    final animIndex =
+        slide.animations.indexWhere((a) => a.id == animId);
+    if (animIndex == -1) return 0;
+    final anim = slide.animations[animIndex];
+    final anchorLocal = (playheadMs - scheduledStartOf(anim) - anim.delayMs)
+        .clamp(0, anim.durationMs.toDouble())
+        .toDouble();
+    final earliest =
+        _kfClipboard.map((c) => c.timeMs).reduce(math.min);
+    final offset = anchorLocal - earliest;
+
+    mutate(
+      () {
+        final written = <String>{};
+        var tracks = slide.animations[animIndex].tracks;
+        for (final item in _kfClipboard) {
+          final t = (item.timeMs + offset)
+              .clamp(0.0, anim.durationMs.toDouble())
+              .toDouble();
+          // Fresh identity per pasted clone; when a clone lands on an
+          // existing frame the existing frame wins and its id joins the
+          // new selection instead.
+          final clone = Keyframe(
+            timeMs: t,
+            value: item.kf.value,
+            colorHex: item.kf.colorHex,
+            easingId: item.kf.easingId,
+          );
+          final track = tracks
+              .where((tr) => tr.property == item.property)
+              .firstOrNull;
+          final replaced = track?.keyframes
+              .where((k) => (k.timeMs - t).abs() < 8)
+              .firstOrNull;
+          written.add(replaced?.id ?? clone.id);
+          tracks = upsertKeyframe(tracks, item.property, replaced ?? clone);
+        }
+        slide.animations[animIndex] =
+            slide.animations[animIndex].copyWith(tracks: tracks);
+        selectedKfIds
+          ..clear()
+          ..addAll(written);
+      },
+      coalesceKey: 'kf-paste:$animId:${anchorLocal.round()}',
+    );
+    selectKeyframeless(animId);
+    return _kfClipboard.length;
+  }
 
   /// Dragging a clip re-bases it to an absolute position: its trigger becomes
   /// "on slide start" with the delay carrying the whole offset.

@@ -28,7 +28,7 @@ void main() {
             id: 'anim',
             targetElementId: 'a',
             tracks: [
-              AnimationTrack(property: 'opacity', keyframes: const [
+              AnimationTrack(property: 'opacity', keyframes: [
                 Keyframe(timeMs: 0, value: 0),
               ]),
             ],
