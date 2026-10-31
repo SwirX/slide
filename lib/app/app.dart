@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:slide/app/routes.dart';
+import 'package:slide/ui/theme/design.dart';
 
 class AppTypography {
   static const String defaultFamily = 'Inter';
@@ -53,6 +54,20 @@ class App extends StatelessWidget {
                 letterSpacing: 0.2,
               ),
             ),
+        // Settings toggles follow the editor's accent instead of the seed.
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? Colors.white
+                : Colors.white54,
+          ),
+          trackColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? Ds.accent
+                : const Color(0xFF383838),
+          ),
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        ),
         // Rounded, borderless surfaces everywhere: popups, dialogs,
         // snackbars and tooltips share the same soft language.
         popupMenuTheme: PopupMenuThemeData(

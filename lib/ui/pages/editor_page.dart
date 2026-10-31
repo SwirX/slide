@@ -33,6 +33,8 @@ import 'package:slide/document/models/slide.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/ui/components/element_widget.dart';import 'package:slide/ui/components/alignment_toolbar.dart';
+import 'package:slide/ui/components/app_title_bar.dart';
+import 'package:slide/core/services/settings_service.dart';
 import 'package:slide/ui/components/left_sidebar.dart';
 import 'package:slide/ui/components/right_inspector/animate_tab.dart'
     show AnimateCallbacks;
@@ -68,10 +70,12 @@ class _EditorPageState extends State<EditorPage>
     with WindowListener, SingleTickerProviderStateMixin {
   final DocumentStorage _documentStorage = DocumentStorage();
   final DeckBundleCodec _deckCodec = DeckBundleCodec();
+  final SettingsService _settings = SettingsService.instance;
   late final String _filePath =
       widget.initialPath ?? _defaultDeckPath();
   final GlobalKey _canvasRepaintKey = GlobalKey();
   Timer? _previewDebounceTimer;
+  Timer? _autosaveTimer;
   bool _capturingPreview = false;
   DeckSaveMode _lastDeckSaveMode = DeckSaveMode.full;
   String? _lastSavedState;
@@ -157,6 +161,13 @@ class _EditorPageState extends State<EditorPage>
     windowManager.addListener(this);
     _timeline.addListener(_onTimelineChanged);
     _preventWindowCloseWhileDirty();
+    // Seed session defaults from persisted settings.
+    _settings.load();
+    _timeline.autoKeyEnabled = _settings.autoKeyDefault;
+    if (_settings.defaultSaveMode == 'light') {
+      _lastDeckSaveMode = DeckSaveMode.light;
+    }
+    _restartAutosaveTimer();
     // Launching the editor always starts a clean, untitled presentation;
     // decks come in through the home screen or File > Open.
     if (widget.initialPath != null) {
@@ -164,6 +175,29 @@ class _EditorPageState extends State<EditorPage>
     } else {
       _startFreshPresentation();
     }
+  }
+
+  void _restartAutosaveTimer() {
+    _autosaveTimer?.cancel();
+    if (!_settings.autosaveEnabled) return;
+    _autosaveTimer = Timer.periodic(
+      Duration(seconds: _settings.autosaveIntervalSeconds),
+      (_) => _autosaveTick(),
+    );
+  }
+
+  /// Periodic crash safety net: quietly writes the deck while it differs
+  /// from the last saved copy. Never fires mid-playback or during a scrub,
+  /// when the document may be showing preview poses.
+  Future<void> _autosaveTick() async {
+    if (!_hasUnsavedChanges || _isUntitledDeck || !mounted) return;
+    if (_timeline.playing ||
+        _timeline.scrubbing ||
+        _previewTimeMs != null ||
+        _capturingPreview) {
+      return;
+    }
+    await _writeDeck(_lastDeckSaveMode, quiet: true);
   }
 
   /// Starts/stop the ticker as playback toggles from anywhere.
@@ -179,6 +213,8 @@ class _EditorPageState extends State<EditorPage>
 
   @override
   void dispose() {
+    _autosaveTimer?.cancel();
+    windowManager.removeListener(this);
     _ticker.dispose();
     _previewDebounceTimer?.cancel();
     _canvasFocusNode.dispose();
@@ -779,11 +815,12 @@ class _EditorPageState extends State<EditorPage>
     await _writeDeck(mode);
   }
 
-  Future<void> _writeDeck(DeckSaveMode mode) async {
-    await _writeDeckTo(_withSldeckExtension(_filePath), mode);
+  Future<void> _writeDeck(DeckSaveMode mode, {bool quiet = false}) async {
+    await _writeDeckTo(_withSldeckExtension(_filePath), mode, quiet: quiet);
   }
 
-  Future<void> _writeDeckTo(String targetPath, DeckSaveMode mode) async {
+  Future<void> _writeDeckTo(String targetPath, DeckSaveMode mode,
+      {bool quiet = false}) async {
     if (_presentation == null || !mounted) return;
     try {
       await _deckCodec.writeBundle(
@@ -796,12 +833,14 @@ class _EditorPageState extends State<EditorPage>
       _lastSavedState = jsonEncode(_presentation!.toJson());
       RecentDecksStore.instance.record(targetPath, _presentation!.title);
       setState(() => _lastDeckSaveMode = mode);
-      _toast(mode == DeckSaveMode.full
-          ? 'Saved with media, fonts and previews'
-          : 'Light document saved (elements only)');
+      if (!quiet) {
+        _toast(mode == DeckSaveMode.full
+            ? 'Saved with media, fonts and previews'
+            : 'Light document saved (elements only)');
+      }
       _syncWindowTitle(path: targetPath);
     } on FileSystemException catch (error) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       _toast('Saving failed: ${error.message}');
     }
   }
@@ -1713,6 +1752,8 @@ class _EditorPageState extends State<EditorPage>
               animation: _timeline,
               builder: (context, _) => Column(
                 children: [
+                  AppTitleBar(
+                      title: 'Slide — ${_presentation?.title ?? 'Untitled'}'),
                   _topBar(),
                   Expanded(child: _workspaceRow()),
                   if (_timeline.visible)
@@ -1976,6 +2017,7 @@ class _EditorPageState extends State<EditorPage>
             icon: Icons.save_outlined),
         MenuEntry('saveAs', 'Save as…',
             icon: Icons.drive_file_rename_outline),
+        MenuEntry('settings', 'Settings…', icon: Icons.settings_outlined),
         const MenuBreak(),
         MenuEntry('full', 'Export full deck (media+fonts)',
             icon: Icons.folder_zip_outlined),
@@ -1992,6 +2034,8 @@ class _EditorPageState extends State<EditorPage>
         _savePresentation();
       case 'saveAs':
         _saveAsPresentation();
+      case 'settings':
+        if (mounted) Navigator.of(context).pushNamed('/settings');
       case 'full':
         _exportDeck(DeckSaveMode.full);
       case 'light':
