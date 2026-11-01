@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 
@@ -230,6 +231,19 @@ class TimelineController extends ChangeNotifier {
         'fillColor' => 'Fill color',
         'cornerRadius' => 'Corner radius',
         _ => p,
+      };
+
+  /// Stable per-property accent used across lanes, labels and the inspector
+  /// so a property is recognizable by color at a glance (After Effects
+  /// style).
+  static Color? propertyColor(String p) => switch (p) {
+        'x' || 'y' => const Color(0xFF64B5F6),
+        'width' || 'height' => const Color(0xFFBA68C8),
+        'rotation' => const Color(0xFFFFB74D),
+        'opacity' => const Color(0xFFFFF176),
+        'fillColor' => const Color(0xFFF48FB1),
+        'cornerRadius' => const Color(0xFF4DB6AC),
+        _ => null,
       };
 
   /// Creates a blank motion clip for [elementId] so keyframing can start

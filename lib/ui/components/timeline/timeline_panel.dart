@@ -517,12 +517,26 @@ class _TimelinePanelState extends State<TimelinePanel> {
             height: 22,
             child: Padding(
               padding: const EdgeInsets.only(left: 34),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  TimelineController.propertyLabel(track.property),
-                  style: Ds.tiny.copyWith(color: Ds.textTertiary),
-                ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    margin: const EdgeInsets.only(right: 6),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: TimelineController.propertyColor(track.property) ??
+                          Ds.textTertiary,
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      TimelineController.propertyLabel(track.property),
+                      overflow: TextOverflow.ellipsis,
+                      style: Ds.tiny.copyWith(color: Ds.textTertiary),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -998,12 +1012,14 @@ class _TrackLaneState extends State<_TrackLane> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Baseline strip behind the frames.
+        // Baseline strip behind the frames, tinted by property color.
         Positioned.fill(
           child: Center(
             child: Container(
               height: 1,
-              color: Colors.white.withValues(alpha: 0.05),
+              color: (TimelineController.propertyColor(widget.property) ??
+                      Colors.white)
+                  .withValues(alpha: 0.16),
             ),
           ),
         ),

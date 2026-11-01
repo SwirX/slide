@@ -138,7 +138,13 @@ class _CurveCreatorDialogState extends State<_CurveCreatorDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          BezierCurveEditor(initial: current),
+          BezierCurveEditor(
+            initial: current,
+            // The editor owns its drag state; without this callback the
+            // dialog saved whatever the defaults were, never the shape
+            // the user actually drew.
+            onChanged: (c) => setState(() => current = c),
+          ),
           TextField(
             controller: _name,
             style: const TextStyle(fontSize: 13),
