@@ -18,6 +18,11 @@ import 'package:window_manager/window_manager.dart';
 class PresentationPage extends StatefulWidget {
   final Presentation presentation;
 
+  /// The design surface every slide is authored on (matches the editor
+  /// canvas); presentation scales it uniformly to the window.
+  static const double stageWidth = 1600;
+  static const double stageHeight = 900;
+
   const PresentationPage({super.key, required this.presentation});
 
   @override
@@ -196,7 +201,7 @@ class _PresentationPageState extends State<PresentationPage>
   }
 
 
-  Map<String, ElementAnimState> _combinedStates(Slide slide, double w, double h) {
+  Map<String, ElementAnimState> _combinedStates(Slide slide) {
     final tl = _timeline;
     if (tl == null) return {};
     final extraScheduled = <ScheduledAnimation>[
@@ -326,22 +331,33 @@ class _PresentationPageState extends State<PresentationPage>
                       aspectRatio: 16 / 9,
                       child: Container(
                         color: parseHexColor(slide.backgroundColorHex),
-                        child: LayoutBuilder(builder: (context, constraints) {
-                          final states =
-                              _combinedStates(slide, constraints.maxWidth, constraints.maxHeight);
-                          return Stack(
-                            children: _morphRun == null
-                                ? [
-                                    for (final element in slide.elements)
-                                      _animatedPositioned(
-                                        element,
-                                        states[element.id],
-                                        () => _fireClickAnimsFor(element.id),
-                                      ),
-                                  ]
-                                : _morphChildren(_morphRun!),
-                          );
-                        }),
+                        // The slide is designed on a fixed stage; the
+                        // presentation scales that whole stage to fit the
+                        // window so layouts match build mode pixel-for-pixel
+                        // (uniformly, never stretched).
+                        child: ClipRect(
+                          child: FittedBox(
+                            fit: BoxFit.contain,
+                            alignment: Alignment.center,
+                            child: SizedBox(
+                              width: PresentationPage.stageWidth,
+                              height: PresentationPage.stageHeight,
+                              child: Stack(
+                                children: _morphRun == null
+                                    ? [
+                                        for (final element in slide.elements)
+                                          _animatedPositioned(
+                                            element,
+                                            _combinedStates(slide)[element.id],
+                                            () => _fireClickAnimsFor(
+                                                element.id),
+                                          ),
+                                      ]
+                                    : _morphChildren(_morphRun!),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   )

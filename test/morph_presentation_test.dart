@@ -79,5 +79,12 @@ void main() {
     }
     expect(finalLeft, closeTo(500, 1.0));
     expect(find.byType(ElementContentView), findsWidgets);
+
+    // The presentation must render on the same fixed design stage the
+    // editor authors on (scaled to fit), not on window-sized coordinates.
+    final stage = tester.widget<SizedBox>(find.byWidgetPredicate(
+      (w) => w is SizedBox && w.width == 1600 && w.height == 900,
+    ));
+    expect(stage, isNotNull);
   });
 }
