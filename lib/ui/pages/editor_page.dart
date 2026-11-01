@@ -2116,8 +2116,10 @@ class _EditorPageState extends State<EditorPage>
                       // full 25%-400% range from the HUD is reachable.
                       boundaryMargin: const EdgeInsets.all(double.infinity),
                       child: SizedBox(
-                        width: 1600,
-                        height: 900,
+                        // Same stage size the presentation page scales up;
+                        // single source of truth so both modes agree.
+                        width: PresentationPage.stageWidth,
+                        height: PresentationPage.stageHeight,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
