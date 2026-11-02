@@ -74,6 +74,9 @@ class _EditorPageState extends State<EditorPage>
   late final String _filePath =
       widget.initialPath ?? _defaultDeckPath();
   final GlobalKey _canvasRepaintKey = GlobalKey();
+
+  /// The scroll/zoom viewport box, used by zoom-to-fit math.
+  final GlobalKey _viewportKey = GlobalKey();
   Timer? _previewDebounceTimer;
   Timer? _autosaveTimer;
   bool _capturingPreview = false;
@@ -342,6 +345,43 @@ class _EditorPageState extends State<EditorPage>
       for (final a in AppShortcuts.activators('copy')) a: guard(_copySelectedElements),
       for (final a in AppShortcuts.activators('paste')) a: guard(_pasteElements),
       for (final a in AppShortcuts.activators('present')) a: guard(_startPresentation),
+      SingleActivator(LogicalKeyboardKey.tab):
+          guard(() => _cycleSelection(1)),
+      const SingleActivator(LogicalKeyboardKey.tab, shift: true):
+          guard(() => _cycleSelection(-1)),
+      for (final a in AppShortcuts.activators('selectAll'))
+        a: guard(_selectAllElements),
+      SingleActivator(LogicalKeyboardKey.f2): guard(_renameSelectedElement),
+      for (final a in AppShortcuts.activators('newSlide'))
+        a: guard(_addNewSlide),
+      for (final a in AppShortcuts.activators('duplicateSlide'))
+        a: guard(_duplicateCurrentSlide),
+      for (final a in [
+        SingleActivator(LogicalKeyboardKey.equal, control: true),
+        SingleActivator(LogicalKeyboardKey.equal, meta: true),
+        SingleActivator(LogicalKeyboardKey.add, control: true),
+      ])
+        a: guard(() => _zoomBy(1.25)),
+      for (final a in [
+        SingleActivator(LogicalKeyboardKey.minus, control: true),
+        SingleActivator(LogicalKeyboardKey.minus, meta: true),
+        SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true),
+      ])
+        a: guard(() => _zoomBy(1 / 1.25)),
+      for (final a in [
+        SingleActivator(LogicalKeyboardKey.digit0, control: true),
+        SingleActivator(LogicalKeyboardKey.digit0, meta: true),
+      ])
+        a: guard(_zoomTo100),
+      for (final a in [
+        SingleActivator(LogicalKeyboardKey.digit1, control: true),
+        SingleActivator(LogicalKeyboardKey.digit1, meta: true),
+      ])
+        a: guard(_zoomToFit),
+      const SingleActivator(LogicalKeyboardKey.backslash, control: true):
+          guard(_toggleTimeline),
+      const SingleActivator(LogicalKeyboardKey.slash, shift: true):
+          guard(_showShortcutSheet),
       SingleActivator(LogicalKeyboardKey.arrowLeft):
           guard(() => _nudgeSelected(-1, 0)),
       SingleActivator(LogicalKeyboardKey.arrowRight):
@@ -369,10 +409,207 @@ class _EditorPageState extends State<EditorPage>
   void _switchToolByName(String toolName) {
     final match = CanvasTool.values.where((t) => t.name == toolName);
     if (match.isEmpty) return;
+    final tool = match.first;
+    // Repeating a shape-family key cycles its variants (R → O → Y → W…).
+    const shapeNames = AppShortcuts.shapeCycle;
+    if (_activeTool == tool && _activeTool.isCreationTool) {
+      final current = _shapeToolName(_activeTool);
+      if (current != null) {
+        final next = shapeNames[(shapeNames.indexOf(current) + 1) %
+            shapeNames.length];
+        setState(() => _activeTool =
+            CanvasTool.values.firstWhere((t) => t.name == next));
+        return;
+      }
+    }
     setState(() {
-      _activeTool = match.first;
+      _activeTool = tool;
       if (!_activeTool.isCreationTool) _resetCreationState();
     });
+  }
+
+  String? _shapeToolName(CanvasTool tool) {
+    const names = ['rectangle', 'circle', 'triangle', 'star', 'line', 'arrow'];
+    for (final n in names) {
+      if (tool.name == n) return n;
+    }
+    return null;
+  }
+
+  void _selectAllElements() {
+    if (_currentSlide == null || _currentSlide!.elements.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _canvasFocusNode.requestFocus();
+    setState(() {
+      _selectedElementIds
+        ..clear()
+        ..addAll(_currentSlide!.elements.map((e) => e.id));
+    });
+  }
+
+  /// Tab cycles selection through the slide's elements; Shift+Tab reverses.
+  void _cycleSelection(int direction) {
+    final slide = _currentSlide;
+    if (slide == null || slide.elements.isEmpty) return;
+    final ids = slide.elements.map((e) => e.id).toList();
+    var index = _selectedElementIds.isEmpty
+        ? -1
+        : ids.indexOf(_selectedElementIds.last);
+    index = (index + direction + ids.length) % ids.length;
+    setState(() {
+      _selectedElementIds
+        ..clear()
+        ..add(ids[index]);
+    });
+    _canvasFocusNode.requestFocus();
+  }
+
+  Future<void> _renameSelectedElement() async {
+    final element = _singleSelection;
+    if (element == null || !mounted) return;
+    final controller = TextEditingController(text: element.name ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename layer'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text),
+              child: const Text('Rename')),
+        ],
+      ),
+    );
+    if (name == null || !mounted) return;
+    _renameElement(element.id, name.trim());
+  }
+
+  // ------------------------------------------------------------------ zoom
+
+  void _zoomBy(double factor) {
+    final current = _zoomController.value.getMaxScaleOnAxis();
+    _applyZoom(current * factor);
+  }
+
+  void _zoomTo100() => _applyZoom(1.0);
+
+  void _applyZoom(double scale) {
+    final vp = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (vp == null) return;
+    final clamped = scale.clamp(ZoomHud.minScale, ZoomHud.maxScale);
+    final tx = (vp.size.width - PresentationPage.stageWidth * clamped) / 2;
+    final ty = (vp.size.height - PresentationPage.stageHeight * clamped) / 2;
+    _zoomController.value = Matrix4.identity()
+      ..translateByDouble(tx, ty, 0, 1)
+      ..scaleByDouble(clamped, clamped, 1, 1);
+  }
+
+  void _zoomToFit() {
+    final vp = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (vp == null) return;
+    final availW = math.max(vp.size.width - 80, 100);
+    final availH = math.max(vp.size.height - 60, 100);
+    final scale =
+        math.min(availW / PresentationPage.stageWidth, availH / PresentationPage.stageHeight);
+    _applyZoom(scale);
+  }
+
+  void _toggleTimeline() {
+    setState(() {
+      _timeline.toggleVisible();
+      if (!_timeline.visible) {
+        _ticker.stop();
+        _timeline.setPlaying(false);
+      }
+    });
+  }
+
+  void _showShortcutSheet() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          width: 620,
+          constraints: const BoxConstraints(maxHeight: 560),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Ds.panel,
+            borderRadius: BorderRadius.circular(Ds.rLg),
+            border: Border.all(color: Ds.hairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Keyboard shortcuts', style: Ds.title),
+              const SizedBox(height: 4),
+              Text('Press ? anytime · Esc closes',
+                  style:
+                      Ds.tiny.copyWith(color: Ds.textTertiary)),
+              const SizedBox(height: 12),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: 26,
+                    runSpacing: 14,
+                    children: [
+                      for (final group in _groupedCheatSheet())
+                        SizedBox(
+                          width: 270,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(group.$1.toUpperCase(), style: Ds.label),
+                              const SizedBox(height: 6),
+                              for (final row in group.$2)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 2),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(row.$1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Ds.valueDim),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(row.$2,
+                                          style: TextStyle(
+                                              fontFamily: Ds.family,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: Ds.accent)),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<(String, List<(String, String)>)> _groupedCheatSheet() {
+    final groups = <String, List<(String, String)>>{};
+    for (final entry in AppShortcuts.cheatSheet) {
+      groups.putIfAbsent(entry.$1, () => []).add((entry.$2, entry.$3));
+    }
+    return groups.entries.map((e) => (e.key, e.value)).toList();
   }
 
   KeyEventResult _handleCanvasKeyEvent(FocusNode node, KeyEvent event) {
@@ -393,6 +630,23 @@ class _EditorPageState extends State<EditorPage>
       setState(() => _timeline.setPlaying(false));
       return KeyEventResult.handled;
     }
+    // Timeline scrubbing keys: frame-step and jump while the bar is open.
+    if (_timeline.visible &&
+        (event.logicalKey == LogicalKeyboardKey.comma ||
+            event.logicalKey == LogicalKeyboardKey.period)) {
+      final step = event.logicalKey == LogicalKeyboardKey.comma ? -33.0 : 33.0;
+      _timeline.seek(_timeline.playheadMs +
+          (HardwareKeyboard.instance.isShiftPressed ? step * 5 : step));
+      return KeyEventResult.handled;
+    }
+    if (_timeline.visible && event.logicalKey == LogicalKeyboardKey.home) {
+      _timeline.seek(0);
+      return KeyEventResult.handled;
+    }
+    if (_timeline.visible && event.logicalKey == LogicalKeyboardKey.end) {
+      _timeline.seek(_timeline.totalMs.toDouble());
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (_activeTool.isCreationTool) {
         setState(() => _activeTool = CanvasTool.select);
@@ -408,9 +662,14 @@ class _EditorPageState extends State<EditorPage>
       _deleteSelectedElements();
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.space &&
-        !_isTextInputActive()) {
+    // Slide paging lives on PageUp/PageDown; arrows are reserved for
+    // nudging, Space for timeline playback.
+    if (event.logicalKey == LogicalKeyboardKey.pageDown) {
       _goToNextSlide();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.pageUp) {
+      _goToPreviousSlide();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -422,6 +681,17 @@ class _EditorPageState extends State<EditorPage>
     if (index != -1 && index < _presentation!.slides.length - 1) {
       setState(() {
         _currentSlide = _presentation!.slides[index + 1];
+        _selectedElementIds.clear();
+      });
+    }
+  }
+
+  void _goToPreviousSlide() {
+    if (_presentation == null || _currentSlide == null) return;
+    final int index = _presentation!.slides.indexOf(_currentSlide!);
+    if (index > 0) {
+      setState(() {
+        _currentSlide = _presentation!.slides[index - 1];
         _selectedElementIds.clear();
       });
     }
@@ -1204,6 +1474,14 @@ class _EditorPageState extends State<EditorPage>
     return element;
   }
 
+  void _duplicateCurrentSlide() {
+    final index =
+        _currentSlide == null || _presentation == null
+            ? -1
+            : _presentation!.slides.indexOf(_currentSlide!);
+    if (index >= 0) _duplicateSlide(index);
+  }
+
   void _deleteSlide(int index) {
     if (_presentation == null) return;
     _mutate(() {
@@ -1636,6 +1914,13 @@ class _EditorPageState extends State<EditorPage>
       }
     }
 
+    // Drawing tools hand control back to Select when the shape commits —
+    // hold Shift while releasing to keep drawing more of the same. The pen
+    // always stays armed for multi-stroke sketching.
+    if (_activeTool != CanvasTool.pen &&
+        !HardwareKeyboard.instance.isShiftPressed) {
+      setState(() => _activeTool = CanvasTool.select);
+    }
     setState(_resetCreationState);
     _scheduleSlidePreviewCapture();
   }
@@ -2097,6 +2382,7 @@ class _EditorPageState extends State<EditorPage>
                   color: Colors.transparent,
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                   child: Listener(
+                    key: _viewportKey,
                     onPointerDown: _maybeStartMiddleMousePan,
                     onPointerMove: _updateMiddleMousePan,
                     onPointerUp: (_) => _middleMousePanId = null,
@@ -2419,16 +2705,22 @@ class _EditorPageState extends State<EditorPage>
           Positioned.fill(
             child: IgnorePointer(
               ignoring: !_activeTool.isCreationTool,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: _onCreationPanStart,
-                onPanUpdate: _onCreationPanUpdate,
-                onPanEnd: _onCreationPanEnd,
-                child: _penPoints.isNotEmpty
-                    ? SizedBox.expand(
-                        child: CustomPaint(
-                            painter: _PenPreviewPainter(points: _penPoints)))
-                    : const SizedBox.expand(),
+              child: MouseRegion(
+                cursor: _activeTool == CanvasTool.pen
+                    ? SystemMouseCursors.precise
+                    : SystemMouseCursors.precise,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: _onCreationPanStart,
+                  onPanUpdate: _onCreationPanUpdate,
+                  onPanEnd: _onCreationPanEnd,
+                  child: _penPoints.isNotEmpty
+                      ? SizedBox.expand(
+                          child: CustomPaint(
+                              painter:
+                                  _PenPreviewPainter(points: _penPoints)))
+                      : const SizedBox.expand(),
+                ),
               ),
             ),
           ),
