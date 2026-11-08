@@ -1,14 +1,19 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart' hide Element;
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:slide/core/constants/enums.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/media_element.dart';
 import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/painters/pen_painter.dart';
+import 'package:slide/ui/theme/design.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
 import 'package:slide/ui/utils/text_style_resolver.dart';
 
@@ -17,7 +22,15 @@ import 'package:slide/ui/utils/text_style_resolver.dart';
 class ElementContentView extends StatelessWidget {
   final Element element;
 
-  const ElementContentView({super.key, required this.element});
+  /// When true (presentation mode) tapping media toggles playback; the
+  /// editor canvas keeps gestures for selection instead.
+  final bool interactiveMedia;
+
+  const ElementContentView({
+    super.key,
+    required this.element,
+    this.interactiveMedia = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +101,184 @@ class ElementContentView extends StatelessWidget {
         ],
       );
     }
+    if (element is MediaElement) {
+      return _MediaElementView(element: element, interactive: interactiveMedia);
+    }
     return const SizedBox.shrink();
+  }
+}
+
+/// Video/audio playback. Each view owns its [Player]; media_kit is lazy so
+/// decks without media pay nothing, and a missing native backend degrades
+/// to the placeholder instead of crashing.
+class _MediaElementView extends StatefulWidget {
+  final MediaElement element;
+  final bool interactive;
+
+  const _MediaElementView({required this.element, required this.interactive});
+
+  @override
+  State<_MediaElementView> createState() => _MediaElementViewState();
+}
+
+class _MediaElementViewState extends State<_MediaElementView> {
+  Player? _player;
+  VideoController? _controller;
+  bool _failed = false;
+
+  MediaElement get element => widget.element;
+
+  bool get _isVideo => element.type == ElementType.video;
+
+  String get _resolvedPath {
+    if (element.mediaSource == MediaSource.network) return element.mediaUrl;
+    return element.mediaUrl;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (element.mediaUrl.isEmpty) return;
+    try {
+      final player = Player();
+      player.setVolume(element.volume * 100);
+      player.open(Media(_resolvedPath), play: element.autoplay && widget.interactive);
+      if (element.loop) {
+        player.setPlaylistMode(PlaylistMode.single);
+      }
+      _player = player;
+      if (_isVideo) _controller = VideoController(player);
+    } catch (_) {
+      _failed = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _player?.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    final p = _player;
+    if (p == null) return;
+    (p.state.playing) ? p.pause() : p.play();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (element.mediaUrl.isEmpty || _failed || _player == null) {
+      return _MediaPlaceholder(
+          isVideo: _isVideo,
+          label: element.mediaUrl.isEmpty
+              ? (widget.element.name ?? (_isVideo ? 'Video' : 'Audio'))
+              : element.mediaUrl.split(Platform.pathSeparator).last);
+    }
+    if (_isVideo) {
+      final video = ClipRRect(
+        borderRadius: BorderRadius.circular(element.cornerRadius),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            FittedBox(
+              fit: BoxFit.fill,
+              clipBehavior: Clip.hardEdge,
+              child: SizedBox(
+                width: element.boundingBox[2],
+                height: element.boundingBox[3],
+                child: Video(controller: _controller!),
+              ),
+            ),
+            // Tap layer for presentations; editor keeps selection gestures.
+            if (widget.interactive)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggle,
+                ),
+              ),
+          ],
+        ),
+      );
+      return video;
+    }
+    // Audio: compact transport bar.
+    final playing = _player?.state.playing ?? false;
+    final title = element.mediaUrl.split(Platform.pathSeparator).last;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(element.cornerRadius > 0
+            ? element.cornerRadius
+            : 8),
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.interactive ? _toggle : null,
+            child: Icon(
+              playing ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded,
+              size: 26,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontFamily: Ds.family, fontSize: 11,
+                  color: Colors.white),
+            ),
+          ),
+          StreamBuilder<Duration>(
+            stream: _player!.stream.position,
+            builder: (context, snap) {
+              final d = snap.data ?? Duration.zero;
+              String two(int n) => n.toString().padLeft(2, '0');
+              return Text('${two(d.inMinutes)}:${two(d.inSeconds.remainder(60))}',
+                  style: TextStyle(fontFamily: Ds.family, fontSize: 10,
+                      color: Colors.white60));
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MediaPlaceholder extends StatelessWidget {
+  final bool isVideo;
+  final String label;
+
+  const _MediaPlaceholder({required this.isVideo, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF202024),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(isVideo ? Icons.videocam_outlined : Icons.audiotrack_rounded,
+              size: 22, color: Colors.white38),
+          const SizedBox(height: 4),
+          Flexible(
+            child: Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: Ds.family, fontSize: 9.5,
+                    color: Colors.white38)),
+          ),
+        ],
+      ),
+    );
   }
 }
 

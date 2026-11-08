@@ -25,6 +25,7 @@ import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/media_element.dart';
 import 'package:slide/document/models/keyframe.dart';
 import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/presentation.dart';
@@ -1509,6 +1510,8 @@ class _EditorPageState extends State<EditorPage>
     final newBox = [box[0] + dx, box[1] + dy, box[2], box[3]];
     if (element is TextElement) {
       return element.copyWith(boundingBox: newBox)._copyWithId(newId);
+    } else if (element is MediaElement) {
+      return element.copyWith(boundingBox: newBox)._copyWithId(newId);
     } else if (element is ImageElement) {
       return element.copyWith(boundingBox: newBox)._copyWithId(newId);
     } else if (element is ShapeElement) {
@@ -1521,6 +1524,7 @@ class _EditorPageState extends State<EditorPage>
 
   Element _copyBox(Element element, List<double> box) {
     if (element is TextElement) return element.copyWith(boundingBox: box);
+    if (element is MediaElement) return element.copyWith(boundingBox: box);
     if (element is ImageElement) return element.copyWith(boundingBox: box);
     if (element is ShapeElement) return element.copyWith(boundingBox: box);
     if (element is GroupElement) return element.copyWith(boundingBox: box);
@@ -1599,6 +1603,7 @@ class _EditorPageState extends State<EditorPage>
   Element _clonedForSlideCopy(Element element) {
     final box = List<double>.from(element.boundingBox);
     if (element is TextElement) return element.copyWith(boundingBox: box);
+    if (element is MediaElement) return element.copyWith(boundingBox: box);
     if (element is ImageElement) return element.copyWith(boundingBox: box);
     if (element is ShapeElement) return element.copyWith(boundingBox: box);
     if (element is PenElement) return element.copyWith(boundingBox: box);
@@ -1660,6 +1665,7 @@ class _EditorPageState extends State<EditorPage>
 
   Element _withName(Element element, String name) {
     if (element is TextElement) return element.copyWith(name: name);
+    if (element is MediaElement) return element.copyWith(name: name);
     if (element is ImageElement) return element.copyWith(name: name);
     if (element is ShapeElement) return element.copyWith(name: name);
     if (element is PenElement) return element.copyWith(name: name);
@@ -2413,6 +2419,9 @@ class _EditorPageState extends State<EditorPage>
         MenuEntry('disk', 'Upload from disk',
             icon: Icons.folder_open_outlined),
         MenuEntry('url', 'Insert from URL', icon: Icons.link_rounded),
+        MenuBreak(),
+        MenuEntry('video', 'Insert video…', icon: Icons.videocam_outlined),
+        MenuEntry('audio', 'Insert audio…', icon: Icons.audiotrack_rounded),
       ],
     );
     switch (picked) {
@@ -2420,7 +2429,44 @@ class _EditorPageState extends State<EditorPage>
         _addImageFromDisk();
       case 'url':
         _addImageFromUrl();
+      case 'video':
+        _addMediaFromDisk(isVideo: true);
+      case 'audio':
+        _addMediaFromDisk(isVideo: false);
     }
+  }
+
+  static const List<String> _videoExtensions = [
+    'mp4', 'webm', 'mkv', 'mov', 'avi',
+  ];
+  static const List<String> _audioExtensions = ['mp3', 'wav', 'ogg', 'flac', 'm4a'];
+
+  Future<void> _addMediaFromDisk({required bool isVideo}) async {
+    final exts = isVideo ? _videoExtensions : _audioExtensions;
+    final XTypeGroup group = XTypeGroup(
+      label: isVideo ? 'Video' : 'Audio',
+      extensions: exts,
+    );
+    XFile? file;
+    try {
+      file = await openFile(acceptedTypeGroups: [group]);
+    } catch (error) {
+      if (!mounted) return;
+      _toast('File dialog failed: $error');
+      return;
+    }
+    if (file == null || !mounted || _currentSlide == null) return;
+    final pickedPath = file.path;
+    final newEl = isVideo
+        ? VideoElement(id: UniqueKey().toString(), mediaUrl: pickedPath)
+        : AudioElement(id: UniqueKey().toString(), mediaUrl: pickedPath);
+    _mutate(() {
+      _currentSlide!.elements.add(newEl);
+      _selectedElementIds
+        ..clear()
+        ..add(newEl.id);
+    }, coalesceKey: 'add-element');
+    _scheduleSlidePreviewCapture();
   }
 
   Future<void> _showFileMenu() async {

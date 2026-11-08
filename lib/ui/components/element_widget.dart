@@ -3,9 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/services.dart';
+import 'package:slide/core/constants/enums.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/media_element.dart';
 import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
@@ -100,6 +102,7 @@ class _ElementWidgetState extends State<ElementWidget> {
 
   Element _copyElementAnchors(double anchorX, double anchorY) {
     final e = widget.element;
+    if (e is MediaElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
     if (e is TextElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
     if (e is ImageElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
     if (e is ShapeElement) return e.copyWith(anchorX: anchorX, anchorY: anchorY);
@@ -110,6 +113,7 @@ class _ElementWidgetState extends State<ElementWidget> {
 
   Element _copyElementBox(List<double> newBox) {
     final e = widget.element;
+    if (e is MediaElement) return e.copyWith(boundingBox: newBox);
     if (e is TextElement) return e.copyWith(boundingBox: newBox);
     if (e is ImageElement) return e.copyWith(boundingBox: newBox);
     if (e is ShapeElement) return e.copyWith(boundingBox: newBox);
@@ -120,6 +124,7 @@ class _ElementWidgetState extends State<ElementWidget> {
 
   Element _copyElementRotation(double newRotation) {
     final e = widget.element;
+    if (e is MediaElement) return e.copyWith(rotation: newRotation);
     if (e is TextElement) return e.copyWith(rotation: newRotation);
     if (e is ImageElement) return e.copyWith(rotation: newRotation);
     if (e is ShapeElement) return e.copyWith(rotation: newRotation);
@@ -130,6 +135,7 @@ class _ElementWidgetState extends State<ElementWidget> {
 
   Element _copyElementCornerRadius(double newRadius) {
     final e = widget.element;
+    if (e is MediaElement) return e.copyWith(cornerRadius: newRadius);
     if (e is TextElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ImageElement) return e.copyWith(cornerRadius: newRadius);
     if (e is ShapeElement) return e.copyWith(cornerRadius: newRadius);
@@ -701,6 +707,8 @@ class _ElementWidgetState extends State<ElementWidget> {
           widget.onUpdate(element.copyWith(text: newText));
         },
       );
+    } else if (element is MediaElement) {
+      return _MediaEditorView(element: element);
     } else if (element is ImageElement) {
       // Empty URL means the frame has no image yet: render the stand-in.
       if (element.imageUrl.isEmpty) return const ImagePlaceholderView();
@@ -779,6 +787,28 @@ class _AnchorCrosshairPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Editor-side media rendering: paused video frame / audio bar, gesture-free
+/// so the canvas owns selection and dragging.
+class _MediaEditorView extends StatelessWidget {
+  final MediaElement element;
+
+  const _MediaEditorView({required this.element});
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isVideo = element.type == ElementType.video;
+    if (element.mediaUrl.isEmpty) {
+      return Container(
+        color: const Color(0xFF202024),
+        alignment: Alignment.center,
+        child: Icon(isVideo ? Icons.videocam_outlined : Icons.audiotrack_rounded,
+            size: 22, color: Colors.white38),
+      );
+    }
+    return ElementContentView(element: element);
+  }
 }
 
 class _EditableTextContent extends StatefulWidget {

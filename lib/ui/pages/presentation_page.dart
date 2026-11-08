@@ -278,7 +278,7 @@ class _PresentationPageState extends State<PresentationPage>
   Widget _animatedPositioned(
       dynamic element, ElementAnimState? st, VoidCallback onTap) {
     final b = element.boundingBox as List<double>;
-    Widget content = ElementContentView(element: element);
+    Widget content = ElementContentView(element: element, interactiveMedia: true);
     if (st != null) {
       if (st.rotation != null) {
         // Track values are degrees, matching element.rotation.
@@ -317,7 +317,7 @@ class _PresentationPageState extends State<PresentationPage>
     for (final pair in run.spec.pairs) {
       final box = MorphEngine.lerpBox(
           pair.from.boundingBox, pair.to.boundingBox, t);
-      Widget content = ElementContentView(element: pair.to);
+      Widget content = ElementContentView(element: pair.to, interactiveMedia: true);
       final rotation =
           MorphEngine.lerpRotation(pair.from.rotation, pair.to.rotation, t);
       if (rotation != 0) {
