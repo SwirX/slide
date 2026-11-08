@@ -1,4 +1,4 @@
-enum DeckAssetKind { image, font, thumbnail }
+enum DeckAssetKind { image, font, thumbnail, media }
 
 /// A binary resource embedded in a .sldeck archive.
 ///

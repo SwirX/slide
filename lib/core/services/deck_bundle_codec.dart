@@ -11,6 +11,7 @@ import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
+import 'package:slide/document/models/media_element.dart';
 import 'package:slide/document/models/presentation.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/slide.dart';
@@ -189,6 +190,31 @@ class DeckBundleCodec {
 
     for (final slide in presentation.slides) {
       for (final element in slide.elements) {
+        if (element is MediaElement &&
+            element.mediaSource == MediaSource.file &&
+            element.mediaUrl.isNotEmpty) {
+          final origin = element.mediaUrl;
+          if (!File(origin).existsSync() ||
+              assets.any((asset) => asset.originPath == origin)) {
+            continue;
+          }
+          imageCounter += 1;
+          final dotIndex = origin.lastIndexOf('.');
+          final extension =
+              dotIndex == -1 ? 'bin' : origin.substring(dotIndex + 1).toLowerCase();
+          final fileName = 'media-$imageCounter.$extension';
+          archive.addFile(ArchiveFile.bytes(
+            '$_mediaDir/$fileName',
+            await File(origin).readAsBytes(),
+          ));
+          assets.add(DeckAsset(
+            id: 'media-$imageCounter',
+            kind: DeckAssetKind.media,
+            fileName: fileName,
+            originPath: origin,
+          ));
+          continue;
+        }
         if (element is! ImageElement || element.imageSource != ImageSource.file) {
           continue;
         }
@@ -314,6 +340,8 @@ class DeckBundleCodec {
           walkElements(element.elements);
         } else if (element is ImageElement && element.imageUrl == from) {
           elements[i] = element.copyWith(imageUrl: to);
+        } else if (element is MediaElement && element.mediaUrl == from) {
+          elements[i] = element.copyWith(mediaUrl: to);
         }
       }
     }
