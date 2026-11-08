@@ -36,12 +36,14 @@ dependencies:
   cupertino_icons: ^1.0.8
   flex_color_picker: ^3.8.0
   file_selector: ^1.1.0
-  archive: ^4.2.0
+  archive: ^4.0.9
   window_manager: ^0.5.2
   path: ^1.9.1
   media_kit: ^1.1.11
   media_kit_video: ^1.2.5
   media_kit_libs_linux: ^1.1.13
+  pdfrx: ^2.4.7
+  pdf: ^3.11.2
 
 dev_dependencies:
   flutter_test:

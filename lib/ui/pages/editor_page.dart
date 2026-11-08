@@ -17,6 +17,7 @@ import 'package:slide/core/services/deck_clipboard.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
 import 'package:slide/core/services/font_preferences_service.dart';
+import 'package:slide/core/services/pdf_service.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/animation_curves.dart';
@@ -2489,6 +2490,10 @@ class _EditorPageState extends State<EditorPage>
             icon: Icons.folder_zip_outlined),
         MenuEntry('light', 'Export light document',
             icon: Icons.description_outlined),
+        MenuEntry('pdf', 'Export PDF…', icon: Icons.picture_as_pdf_outlined),
+        MenuBreak(),
+        MenuEntry('importPdf', 'Import PDF…',
+            icon: Icons.upload_file_outlined),
       ],
     );
     switch (picked) {
@@ -2506,6 +2511,135 @@ class _EditorPageState extends State<EditorPage>
         _exportDeck(DeckSaveMode.full);
       case 'light':
         _exportDeck(DeckSaveMode.light);
+      case 'pdf':
+        _exportPdf();
+      case 'importPdf':
+        _importPdf();
+    }
+  }
+
+  // ------------------------------------------------------------------- pdf
+
+  Future<void> _exportPdf() async {
+    if (_presentation == null || !mounted) return;
+    if (_isUntitledDeck) {
+      final location = await getSaveLocation(
+        suggestedName:
+            '${_presentation!.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}.pdf',
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'PDF', extensions: ['pdf'])
+        ],
+      );
+      if (location == null || !mounted) return;
+      await _renderSlidesToPdf(location.path);
+      return;
+    }
+    final target = _withSldeckExtension(_filePath).replaceAll('.sldeck', '.pdf');
+    await _renderSlidesToPdf(target);
+  }
+
+  /// Rasterizes every slide through the canvas boundary and assembles the
+  /// PDF. The keyframe bar must close first: it gates thumbnail captures
+  /// because the stage may show an animated pose.
+  Future<void> _renderSlidesToPdf(String targetPath) async {
+    if (_presentation == null || !mounted) return;
+    final originalSlide = _currentSlide!;
+    final timelineWasVisible = _timeline.visible;
+    if (timelineWasVisible) _toggleTimeline();
+
+    final pages = <Uint8List>[];
+    try {
+      for (final slide in _presentation!.slides) {
+        setState(() {
+          _currentSlide = slide;
+          _selectedElementIds.clear();
+        });
+        // Let layout and async image decodes settle before the shot.
+        await WidgetsBinding.instance.endOfFrame;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        final boundary =
+            _canvasRepaintKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
+        if (boundary == null) continue;
+        final image = await boundary.toImage(pixelRatio: 2);
+        final data =
+            await image.toByteData(format: ui.ImageByteFormat.png);
+        if (data != null) {
+          pages.add(data.buffer.asUint8List());
+        }
+        if (mounted) {
+          _toast('Rendering ${pages.length}/${_presentation!.slides.length}…');
+        }
+      }
+      await PdfService.writePdf(targetPath, pages);
+      if (!mounted) return;
+      _toast('PDF exported (${pages.length} pages)');
+    } catch (error) {
+      if (mounted) _toast('PDF export failed: $error');
+    } finally {
+      if (mounted) {
+        setState(() => _currentSlide = originalSlide);
+        if (timelineWasVisible) _toggleTimeline();
+      }
+    }
+  }
+
+  Future<void> _importPdf() async {
+    const XTypeGroup pdfGroup = XTypeGroup(
+      label: 'PDF documents',
+      extensions: ['pdf'],
+      mimeTypes: ['application/pdf'],
+    );
+    XFile? file;
+    try {
+      file = await openFile(acceptedTypeGroups: [pdfGroup]);
+    } catch (_) {
+      return;
+    }
+    if (file == null || !mounted || _presentation == null) return;
+
+    try {
+      final pages = await PdfService.importPages(file.path);
+      if (!mounted) return;
+      // Extracted page images live next to the app's other temp artifacts
+      // so decks stay reproducible without re-parsing the PDF.
+      final dir = Directory(
+          '${Directory.systemTemp.path}${Platform.pathSeparator}'
+          'slide_pdf_${DateTime.now().millisecondsSinceEpoch}');
+      await dir.create(recursive: true);
+
+      final newSlides = <Slide>[];
+      for (var i = 0; i < pages.length; i++) {
+        final imagePath =
+            '${dir.path}${Platform.pathSeparator}page-${i + 1}.png';
+        await File(imagePath).writeAsBytes(pages[i].$1, flush: true);
+        newSlides.add(Slide(
+          id: UniqueKey().toString(),
+          title: 'Page ${i + 1}',
+          backgroundColorHex: '#FFFFFF',
+          notes: pages[i].$2,
+          elements: [
+            ImageElement(
+              id: UniqueKey().toString(),
+              imageUrl: imagePath,
+              imageSource: ImageSource.file,
+              boundingBox: [0, 0, PresentationPage.stageWidth,
+                  PresentationPage.stageHeight],
+              name: 'PDF page ${i + 1}',
+            ),
+          ],
+        ));
+      }
+      _mutate(() => _presentation!.slides.addAll(newSlides),
+          coalesceKey: 'import-pdf');
+      setState(() {
+        _currentSlide = newSlides.first;
+        _selectedElementIds.clear();
+      });
+      _toast('Imported ${newSlides.length} page(s); text stored in notes');
+      _scheduleSlidePreviewCapture();
+    } catch (error) {
+      if (mounted) _toast('PDF import failed: $error');
     }
   }
 
