@@ -237,6 +237,7 @@ class _EditorPageState extends State<EditorPage>
     final before = nested ? null : _autoKeySnapshot();
     setState(mutation);
     if (!nested) {
+      _learnDuplicateOffsets();
       _inAutoKeyWrite = true;
       try {
         _maybeAutoKeyframe(before);
@@ -246,6 +247,28 @@ class _EditorPageState extends State<EditorPage>
     }
     if (_presentation != null && !nested) {
       _history.capture(_presentation!, coalesceKey: coalesceKey);
+    }
+  }
+
+  /// Predictive duplication: when an element that was just duplicated gets
+  /// moved, remember that displacement as the repeat offset for Ctrl+D.
+  void _learnDuplicateOffsets() {
+    if (_dupBaselines.isEmpty || _currentSlide == null) return;
+    for (final entry in _dupBaselines.entries.toList()) {
+      final el = _currentSlide!.elements
+          .where((e) => e.id == entry.key)
+          .firstOrNull;
+      if (el == null) {
+        // Deleted before ever moving: drop the baseline.
+        _dupBaselines.remove(entry.key);
+        continue;
+      }
+      final dx = el.boundingBox[0] - entry.value[0];
+      final dy = el.boundingBox[1] - entry.value[1];
+      if (dx * dx + dy * dy > 4) {
+        _lastDupOffset = [dx, dy];
+        _dupBaselines.remove(entry.key);
+      }
     }
   }
 
@@ -1336,8 +1359,20 @@ class _EditorPageState extends State<EditorPage>
     _scheduleSlidePreviewCapture();
   }
 
+  // ------------------------------------------------- smart helpers (QoL)
+
+  /// Offset reused by consecutive duplicates: duplicate an element, move it
+  /// somewhere, and every following Ctrl+D repeats that same displacement —
+  /// the fastest way to build grids and card rows.
+  List<double>? _lastDupOffset;
+
+  /// Starting boxes of freshly duplicated elements; when one of them is
+  /// moved, its delta becomes [_lastDupOffset].
+  final Map<String, List<double>> _dupBaselines = {};
+
   void _duplicateSelectedElements() {
     if (_currentSlide == null || _selectedElementIds.isEmpty) return;
+    final offset = _lastDupOffset ?? const [20.0, 20.0];
     final List<String> newIds = [];
     _mutate(() {
       for (final id in _selectedElementIds.toList()) {
@@ -1345,8 +1380,9 @@ class _EditorPageState extends State<EditorPage>
         if (index != -1) {
           final element = _currentSlide!.elements[index];
           final newId = UniqueKey().toString();
-          final dup = _duplicateWithOffset(element, newId, 20.0, 20.0);
+          final dup = _duplicateWithOffset(element, newId, offset[0], offset[1]);
           _currentSlide!.addElement(dup);
+          _dupBaselines[newId] = List<double>.from(dup.boundingBox);
           newIds.add(newId);
         }
       }
@@ -1354,6 +1390,102 @@ class _EditorPageState extends State<EditorPage>
       _selectedElementIds.addAll(newIds);
     }, coalesceKey: 'duplicate');
     _scheduleSlidePreviewCapture();
+  }
+
+  // Snap guides: while an element is dragged its edges/center seek other
+  // elements' edges/centers plus the slide's own lines.
+  static const double _snapThreshold = 6;
+  List<List<double>> _guideSegments = [];
+  Timer? _guideClearTimer;
+
+  List<double> _snapBox(Element moving, List<double> proposed) {
+    final slide = _currentSlide;
+    if (slide == null || proposed.length < 4) return proposed;
+    const w = PresentationPage.stageWidth;
+    const h = PresentationPage.stageHeight;
+
+    final verticals = <double>[0, w / 2, w];
+    final horizontals = <double>[0, h / 2, h];
+    for (final other in slide.elements) {
+      if (other.id == moving.id) continue;
+      final b = other.boundingBox;
+      if (b.length < 4) continue;
+      verticals.addAll([b[0], b[0] + b[2] / 2, b[0] + b[2]]);
+      horizontals.addAll([b[1], b[1] + b[3] / 2, b[1] + b[3]]);
+    }
+
+    ({double at, double dist})? bestV;
+    for (final edge in [
+      proposed[0],
+      proposed[0] + proposed[2] / 2,
+      proposed[0] + proposed[2]
+    ]) {
+      for (final target in verticals) {
+        final d = (edge - target).abs();
+        if (d <= _snapThreshold && (bestV == null || d < bestV.dist)) {
+          bestV = (at: target, dist: d);
+        }
+      }
+    }
+    ({double at, double dist})? bestH;
+    for (final edge in [
+      proposed[1],
+      proposed[1] + proposed[3] / 2,
+      proposed[1] + proposed[3]
+    ]) {
+      for (final target in horizontals) {
+        final d = (edge - target).abs();
+        if (d <= _snapThreshold && (bestH == null || d < bestH.dist)) {
+          bestH = (at: target, dist: d);
+        }
+      }
+    }
+    // When both axes compete, keep only the closer snap so the drag never
+    // feels magnetized in two directions at once.
+    if (bestV != null && bestH != null) {
+      if (bestH.dist < bestV.dist) {
+        bestV = null;
+      } else {
+        bestH = null;
+      }
+    }
+
+    var x = proposed[0];
+    var y = proposed[1];
+    final segs = <List<double>>[];
+    if (bestV != null) {
+      final movingEdge = [
+        proposed[0],
+        proposed[0] + proposed[2] / 2,
+        proposed[0] + proposed[2]
+      ].reduce((a, b) =>
+          (a - bestV!.at).abs() < (b - bestV.at).abs() ? a : b);
+      x += bestV.at - movingEdge;
+      segs.add([bestV.at, 0, bestV.at, h]);
+    }
+    if (bestH != null) {
+      final movingEdge = [
+        proposed[1],
+        proposed[1] + proposed[3] / 2,
+        proposed[1] + proposed[3]
+      ].reduce((a, b) =>
+          (a - bestH!.at).abs() < (b - bestH.at).abs() ? a : b);
+      y += bestH.at - movingEdge;
+      segs.add([0, bestH.at, w, bestH.at]);
+    }
+
+    if (segs.isEmpty) {
+      if (_guideSegments.isNotEmpty) {
+        setState(() => _guideSegments = const []);
+      }
+      return proposed;
+    }
+    setState(() => _guideSegments = segs);
+    _guideClearTimer?.cancel();
+    _guideClearTimer = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) setState(() => _guideSegments = const []);
+    });
+    return [x, y, proposed[2], proposed[3]];
   }
 
   void _nudgeSelected(double dx, double dy) {
@@ -2683,6 +2815,18 @@ class _EditorPageState extends State<EditorPage>
             ),
           ),
 
+        // Snap guide lines flash while a dragged element aligns with its
+        // neighbours or the slide's own center/edges.
+        for (final seg in _guideSegments)
+          if (seg.length >= 4)
+            Positioned(
+              left: seg[0] - (seg[0] == seg[2] ? 0.5 : 0),
+              top: seg[1] - (seg[1] == seg[3] ? 0.5 : 0),
+              width: seg[0] == seg[2] ? 1 : seg[2],
+              height: seg[1] == seg[3] ? 1 : seg[3],
+              child: ColoredBox(color: Ds.accent.withValues(alpha: 0.8)),
+            ),
+
         // Rubber-band rectangle preview.
         if (_marqueeStart != null &&
             _marqueeCurrent != null &&
@@ -2740,8 +2884,12 @@ class _EditorPageState extends State<EditorPage>
             isSelected: _selectedElementIds.contains(element.id),
             onSelect: () => _handleElementSelection(element.id),
             onUpdate: (updated) {
+              final snapped = _snapBox(element, updated.boundingBox);
+              final corrected = snapped == updated.boundingBox
+                  ? updated
+                  : _copyBox(updated, snapped);
               _mutate(
-                () => _currentSlide?.updateElement(updated),
+                () => _currentSlide?.updateElement(corrected),
                 coalesceKey: 'edit:${element.id}',
               );
               _scheduleSlidePreviewCapture();
@@ -2793,9 +2941,12 @@ class _EditorPageState extends State<EditorPage>
           final base = _previewDragBase;
           if (start == null || base == null) return;
           final delta = d.globalPosition - start;
+          final snapped =
+              _snapBox(element, [base[0] + delta.dx, base[1] + delta.dy,
+                  base[2], base[3]]);
           _mutate(
-            () => _currentSlide?.updateElement(_copyBox(element,
-                [base[0] + delta.dx, base[1] + delta.dy, base[2], base[3]])),
+            () => _currentSlide
+                ?.updateElement(_copyBox(element, snapped)),
             coalesceKey: 'edit:${element.id}',
           );
         },
