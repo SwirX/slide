@@ -10,6 +10,9 @@ class Slide {
   Uint8List? thumbnailBytes;
   String backgroundColorHex;
 
+  /// Speaker notes: shown in the presenter view, never on the stage.
+  String notes;
+
   /// Ordered element animations played when the slide shows.
   final List<ElementAnimation> animations;
 
@@ -28,6 +31,7 @@ class Slide {
     required this.elements,
     this.thumbnailBytes,
     this.backgroundColorHex = '#FFFFFF',
+    this.notes = '',
     List<ElementAnimation>? animations,
     this.morphTransition = false,
     this.morphDurationMs = 450,
@@ -40,6 +44,7 @@ class Slide {
       'id': id,
       'title': title,
       'backgroundColorHex': backgroundColorHex,
+      'notes': notes,
       'elements': elements.map((e) => e.toJson()).toList(),
       'animations': animations.map((a) => a.toJson()).toList(),
       'morphTransition': morphTransition,
@@ -53,6 +58,7 @@ class Slide {
       id: json['id'],
       title: json['title'],
       backgroundColorHex: json['backgroundColorHex'] ?? '#FFFFFF',
+      notes: json['notes'] as String? ?? '',
       animations: ((json['animations'] as List?) ?? [])
           .map((a) =>
               ElementAnimation.fromJson(Map<String, dynamic>.from(a)))

@@ -11,6 +11,7 @@ import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/morph_engine.dart';
 import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/element_content_view.dart';
+import 'package:slide/ui/theme/design.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// Immersive full-screen player. Click, Space, Right or Down advance;
@@ -40,8 +41,20 @@ class _PresentationPageState extends State<PresentationPage>
   SlideTimeline? _timeline;
   _MorphRun? _morphRun;
 
+  // Presenting tools.
+  final DateTime _startedAt = DateTime.now();
+  bool _laserOn = false;
+  bool _blackScreen = false;
+  bool _presenterHud = false;
+  final List<({Offset pos, DateTime at})> _laserTrail = [];
+
   Slide? get _currentSlide =>
       widget.presentation.slides.isEmpty ? null : widget.presentation.slides[_index];
+
+  Slide? get _nextSlide =>
+      (_index + 1 < widget.presentation.slides.length)
+          ? widget.presentation.slides[_index + 1]
+          : null;
 
   @override
   void initState() {
@@ -80,7 +93,22 @@ class _PresentationPageState extends State<PresentationPage>
       _morphRun = null;
     }
     if (_morphRun != null) busy = true;
+    // The laser trail fades on the same clock.
+    if (_laserOn && _laserTrail.isNotEmpty) {
+      final cutoff = DateTime.now().subtract(const Duration(milliseconds: 700));
+      _laserTrail.removeWhere((p) => p.at.isBefore(cutoff));
+      busy = true;
+    }
     if (!busy && _ticker.isActive) _ticker.stop();
+  }
+
+  void _toggleLaser() {
+    setState(() {
+      _laserOn = !_laserOn;
+      if (!_laserOn) {
+        _laserTrail.clear();
+      }
+    });
   }
 
   void _fireClickAnimsFor(String elementId) {
@@ -174,7 +202,36 @@ class _PresentationPageState extends State<PresentationPage>
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      // Tools unwind before the presentation itself closes.
+      if (_laserOn) {
+        _toggleLaser();
+        return KeyEventResult.handled;
+      }
+      if (_blackScreen) {
+        setState(() => _blackScreen = false);
+        return KeyEventResult.handled;
+      }
+      if (_presenterHud) {
+        setState(() => _presenterHud = false);
+        return KeyEventResult.handled;
+      }
       _exitPresentation();
+      return KeyEventResult.handled;
+    }
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.keyL:
+        _toggleLaser();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.keyB:
+        setState(() => _blackScreen = !_blackScreen);
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.keyP:
+        setState(() => _presenterHud = !_presenterHud);
+        return KeyEventResult.handled;
+    }
+    if (_blackScreen) {
+      // Any advance key wakes the stage first.
+      setState(() => _blackScreen = false);
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.space) {
@@ -316,9 +373,21 @@ class _PresentationPageState extends State<PresentationPage>
         backgroundColor: Colors.black,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _goNext,
+          onTap: _laserOn
+              ? null // Laser mode owns clicks; the stage never advances.
+              : _goNext,
+          onPanUpdate: _laserOn
+              ? (d) {
+                  _laserTrail.add((pos: d.globalPosition, at: DateTime.now()));
+                  if (!_ticker.isActive) _ticker.start();
+                }
+              : null,
           child: MouseRegion(
-            onHover: (_) {
+            cursor: _laserOn
+                ? SystemMouseCursors.none
+                : MouseCursor.defer,
+            onHover: (d) {
+              if (_laserOn && !_ticker.isActive) _ticker.start();
               if (!_chromeVisible) setState(() => _chromeVisible = true);
             },
             child: Stack(
@@ -363,6 +432,36 @@ class _PresentationPageState extends State<PresentationPage>
                   )
                 else
                   const Center(child: Text('Empty deck')),
+                // Laser trail: red dots fading over ~700ms, painted above
+                // the stage.
+                if (_laserOn)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _LaserPainter(trail: _laserTrail),
+                      ),
+                    ),
+                  ),
+                // Presenter HUD: notes, next slide and the clock — visible
+                // only on this screen, never recorded or exported.
+                if (_presenterHud && !_finished && !_blackScreen)
+                  Positioned(
+                    left: 24,
+                    top: 24,
+                    width: 340,
+                    child: _PresenterHud(
+                      current: _index + 1,
+                      total: widget.presentation.slides.length,
+                      elapsed: DateTime.now().difference(_startedAt),
+                      notes: slide?.notes ?? '',
+                      nextTitle: _nextSlide?.title,
+                      nextElements: _nextSlide?.elements ?? const [],
+                    ),
+                  ),
+                if (_blackScreen && !_finished)
+                  const Positioned.fill(
+                    child: ColoredBox(color: Colors.black),
+                  ),
                 if (!_finished)
                   AnimatedOpacity(
                     duration: const Duration(milliseconds: 250),
@@ -385,6 +484,156 @@ class _PresentationPageState extends State<PresentationPage>
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Fading red laser trail.
+class _LaserPainter extends CustomPainter {
+  final List<({Offset pos, DateTime at})> trail;
+
+  _LaserPainter({required this.trail});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final now = DateTime.now();
+    for (final p in trail) {
+      final age = now.difference(p.at).inMilliseconds / 700;
+      if (age >= 1) continue;
+      final alpha = (1 - age);
+      canvas.drawCircle(
+        p.pos,
+        6,
+        Paint()
+          ..color = const Color(0xFFFF3B30).withValues(alpha: 0.85 * alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.drawCircle(
+        p.pos,
+        2.5,
+        Paint()..color = Colors.white.withValues(alpha: 0.9 * alpha),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LaserPainter old) => true;
+}
+
+/// On-screen presenter aid: elapsed clock, position, speaker notes and a
+/// peek at the next slide. Press P to toggle; it never appears on exports.
+class _PresenterHud extends StatelessWidget {
+  final int current;
+  final int total;
+  final Duration elapsed;
+  final String notes;
+  final String? nextTitle;
+  final List<dynamic> nextElements;
+
+  const _PresenterHud({
+    required this.current,
+    required this.total,
+    required this.elapsed,
+    required this.notes,
+    this.nextTitle,
+    required this.nextElements,
+  });
+
+  String get _clock {
+    final m = elapsed.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = elapsed.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '${elapsed.inHours > 0 ? '${elapsed.inHours}:' : ''}$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(_clock,
+                  style: TextStyle(
+                      fontFamily: Ds.family,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: Colors.white)),
+              const Spacer(),
+              Text('$current / $total',
+                  style: TextStyle(fontFamily: Ds.family, fontSize: 13,
+                      color: Colors.white70)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (notes.trim().isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 180),
+              child: SingleChildScrollView(
+                child: Text(notes,
+                    style: TextStyle(
+                        fontFamily: Ds.family,
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: Colors.white)),
+              ),
+            )
+          else
+            Text('No notes for this slide — add them in Slide tab.',
+                style: TextStyle(fontFamily: Ds.family, fontSize: 12,
+                    fontStyle: FontStyle.italic, color: Colors.white38)),
+          const SizedBox(height: 12),
+          if (nextTitle != null || nextElements.isNotEmpty) ...[
+            Text('NEXT',
+                style: TextStyle(
+                    fontFamily: Ds.family,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                    color: Colors.white38)),
+            const SizedBox(height: 5),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                width: 220,
+                height: 124,
+                color: Colors.white10,
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: SizedBox(
+                    width: PresentationPage.stageWidth,
+                    height: PresentationPage.stageHeight,
+                    child: Stack(
+                      children: [
+                        for (final e in nextElements)
+                          Positioned(
+                            left: e.boundingBox[0],
+                            top: e.boundingBox[1],
+                            width: e.boundingBox[2],
+                            height: e.boundingBox[3],
+                            child: ElementContentView(element: e),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text('L laser · B black · P hide · Esc exits tools',
+              style: TextStyle(fontFamily: Ds.family, fontSize: 10,
+                  color: Colors.white38)),
+        ],
       ),
     );
   }
