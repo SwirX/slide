@@ -2751,6 +2751,11 @@ class _EditorPageState extends State<EditorPage>
           onDelete: _deleteCustomCurve,
         );
       },
+      onNotesChanged: (text) {
+        if (_currentSlide == null) return;
+        _mutate(() => _currentSlide!.notes = text,
+            coalesceKey: 'notes:${_currentSlide!.id}');
+      },
       onClearAnimations: () {
         final slide = _currentSlide;
         if (slide == null || slide.animations.isEmpty) return;

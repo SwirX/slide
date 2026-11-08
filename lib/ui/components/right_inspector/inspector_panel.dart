@@ -30,6 +30,7 @@ class InspectorPanel extends StatefulWidget {
   final void Function(String fromId, String? toId)? onSetMorphLink;
   final VoidCallback? onOpenCurveManager;
   final VoidCallback? onClearAnimations;
+  final ValueChanged<String>? onNotesChanged;
   final VoidCallback? onCollapse;
 
   /// Fires when the visible section changes so the editor can react (e.g.
@@ -53,6 +54,7 @@ class InspectorPanel extends StatefulWidget {
     this.onSetMorphLink,
     this.onOpenCurveManager,
     this.onClearAnimations,
+    this.onNotesChanged,
     this.onCollapse,
     this.onSectionChanged,
   });
@@ -155,6 +157,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           onSetMorphLink: widget.onSetMorphLink,
           onOpenCurveManager: widget.onOpenCurveManager,
           onClearAnimations: widget.onClearAnimations,
+          onNotesChanged: widget.onNotesChanged,
         );
     }
   }

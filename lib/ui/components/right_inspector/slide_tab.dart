@@ -16,6 +16,7 @@ class SlideTab extends StatelessWidget {
   final ValueChanged<bool>? onMorphTransitionChanged;
   final ValueChanged<int>? onMorphDurationChanged;
   final void Function(String fromId, String? toId)? onSetMorphLink;
+  final ValueChanged<String>? onNotesChanged;
   final VoidCallback? onOpenCurveManager;
   final VoidCallback? onClearAnimations;
 
@@ -28,6 +29,7 @@ class SlideTab extends StatelessWidget {
     this.onMorphTransitionChanged,
     this.onMorphDurationChanged,
     this.onSetMorphLink,
+    this.onNotesChanged,
     this.onOpenCurveManager,
     this.onClearAnimations,
   });
@@ -144,6 +146,15 @@ class SlideTab extends StatelessWidget {
               ],
             ),
           ),
+
+          SectionHeader('Speaker notes'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: _NotesField(
+              initial: slide?.notes ?? '',
+              onChanged: (v) => onNotesChanged?.call(v),
+            ),
+          ),
         ],
       ),
     );
@@ -157,6 +168,56 @@ class SlideTab extends StatelessWidget {
         toElements: nextSlideElements,
         links: morphLinks,
         onSet: onSetMorphLink,
+      ),
+    );
+  }
+}
+
+/// Multiline notes editor; commits per keystroke through the debounced
+/// mutate so the presenter view always shows current text.
+class _NotesField extends StatefulWidget {
+  final String initial;
+  final ValueChanged<String> onChanged;
+
+  const _NotesField({required this.initial, required this.onChanged});
+
+  @override
+  State<_NotesField> createState() => _NotesFieldState();
+}
+
+class _NotesFieldState extends State<_NotesField> {
+  late final TextEditingController _c =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: Ds.bg,
+        borderRadius: BorderRadius.circular(Ds.rSm),
+        border: Border.all(color: Ds.hairline),
+      ),
+      child: TextField(
+        controller: _c,
+        maxLines: 5,
+        minLines: 3,
+        style: TextStyle(fontFamily: Ds.family, fontSize: 12, height: 1.4,
+            color: Ds.textPrimary),
+        decoration: InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          hintText: 'Visible only in presenter view…',
+          hintStyle: TextStyle(fontFamily: Ds.family, fontSize: 12,
+              color: Ds.textTertiary),
+        ),
+        onChanged: widget.onChanged,
       ),
     );
   }
