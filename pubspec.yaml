@@ -44,6 +44,9 @@ dependencies:
   media_kit_libs_linux: ^1.1.13
   pdfrx: ^2.4.7
   pdf: ^3.11.2
+  ffi: ^2.2.0
+  collection: ^1.19.0
+  pdfium_dart: ^0.2.5
 
 dev_dependencies:
   flutter_test:
