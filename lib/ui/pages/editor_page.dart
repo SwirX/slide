@@ -17,6 +17,8 @@ import 'package:slide/core/services/deck_clipboard.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
 import 'package:slide/core/services/font_preferences_service.dart';
+import 'package:pdfrx/pdfrx.dart' as pfx;
+import 'package:slide/core/services/pdf_segmentation_service.dart';
 import 'package:slide/core/services/pdf_service.dart';
 import 'package:slide/core/services/recent_decks_store.dart';
 import 'package:slide/core/utils/hex_color.dart';
@@ -2626,36 +2628,40 @@ class _EditorPageState extends State<EditorPage>
     if (file == null || !mounted || _presentation == null) return;
 
     try {
-      final pages = await PdfService.importPages(file.path);
+      // Structured first: editable text/shapes/images with real geometry.
+      final pages = await PdfSegmentationService.analyze(file.path);
       if (!mounted) return;
-      // Extracted page images live next to the app's other temp artifacts
-      // so decks stay reproducible without re-parsing the PDF.
       final dir = Directory(
           '${Directory.systemTemp.path}${Platform.pathSeparator}'
           'slide_pdf_${DateTime.now().millisecondsSinceEpoch}');
       await dir.create(recursive: true);
 
       final newSlides = <Slide>[];
+      var ocrPages = 0;
       for (var i = 0; i < pages.length; i++) {
-        final imagePath =
-            '${dir.path}${Platform.pathSeparator}page-${i + 1}.png';
-        await File(imagePath).writeAsBytes(pages[i].$1, flush: true);
-        newSlides.add(Slide(
-          id: UniqueKey().toString(),
-          title: 'Page ${i + 1}',
-          backgroundColorHex: '#FFFFFF',
-          notes: pages[i].$2,
-          elements: [
-            ImageElement(
-              id: UniqueKey().toString(),
-              imageUrl: imagePath,
-              imageSource: ImageSource.file,
-              boundingBox: [0, 0, PresentationPage.stageWidth,
-                  PresentationPage.stageHeight],
-              name: 'PDF page ${i + 1}',
-            ),
-          ],
+        final seg = pages[i];
+        if (seg.isEmpty) {
+          // Nothing extractable (pure scan, exotic encoder) → raster page.
+          final raster = await _rasterPdfPage(file.path, i);
+          if (raster != null) newSlides.add(raster);
+          continue;
+        }
+        newSlides.add(PdfSegmentationService.buildSlide(
+          seg,
+          pageIndex: i,
+          imageWriter: (order, bytes) {
+            final path =
+                '${dir.path}${Platform.pathSeparator}img-$i-$order.jpg';
+            File(path).writeAsBytesSync(bytes, flush: true);
+            return path;
+          },
         ));
+        if (seg.usedOcr) ocrPages++;
+      }
+
+      if (newSlides.isEmpty) {
+        _toast('Nothing could be extracted from that PDF');
+        return;
       }
       _mutate(() => _presentation!.slides.addAll(newSlides),
           coalesceKey: 'import-pdf');
@@ -2663,10 +2669,54 @@ class _EditorPageState extends State<EditorPage>
         _currentSlide = newSlides.first;
         _selectedElementIds.clear();
       });
-      _toast('Imported ${newSlides.length} page(s); text stored in notes');
+      _toast(
+          'Imported ${newSlides.length} page(s)'
+          '${ocrPages > 0 ? ', $ocrPages via OCR' : ''}');
       _scheduleSlidePreviewCapture();
     } catch (error) {
       if (mounted) _toast('PDF import failed: $error');
+    }
+  }
+
+  /// Raster fallback: one full-bleed image slide for a single page index,
+  /// with any extractable page text parked in the notes.
+  Future<Slide?> _rasterPdfPage(String pdfPath, int index) async {
+    try {
+      final doc = await pfx.PdfDocument.openFile(pdfPath);
+      try {
+        final page = doc.pages[index];
+        final rendered = await page.render(fullWidth: 1600.toDouble(),
+            fullHeight: 1600 * page.height / page.width);
+        if (rendered == null) return null;
+        final png = await PdfService.bgraToPng(rendered);
+        final textPage = await page.loadText();
+        final dir = Directory(
+            '${Directory.systemTemp.path}${Platform.pathSeparator}'
+            'slide_pdf_${DateTime.now().millisecondsSinceEpoch}');
+        await dir.create(recursive: true);
+        final imagePath =
+            '${dir.path}${Platform.pathSeparator}page-${index + 1}.png';
+        await File(imagePath).writeAsBytes(png, flush: true);
+        return Slide(
+          id: UniqueKey().toString(),
+          title: 'Page ${index + 1}',
+          notes: textPage?.fullText ?? '',
+          elements: [
+            ImageElement(
+              id: UniqueKey().toString(),
+              imageUrl: imagePath,
+              imageSource: ImageSource.file,
+              boundingBox: [0, 0, PresentationPage.stageWidth,
+                  PresentationPage.stageHeight],
+              name: 'PDF page ${index + 1}',
+            ),
+          ],
+        );
+      } finally {
+        await doc.dispose();
+      }
+    } catch (_) {
+      return null;
     }
   }
 

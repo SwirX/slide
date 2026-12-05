@@ -56,7 +56,7 @@ class PdfService {
         final image = await page.render(fullWidth: w.toDouble(),
             fullHeight: h.toDouble());
         if (image == null) continue;
-        final png = await _bgraToPng(image);
+        final png = await bgraToPng(image);
         final text = await page.loadText();
         results.add((png, text?.fullText ?? ''));
       }
@@ -67,7 +67,7 @@ class PdfService {
   }
 
   /// pdfrx hands back BGRA8888; Flutter wants RGBA before encoding to PNG.
-  static Future<Uint8List> _bgraToPng(pfx.PdfImage image) async {
+  static Future<Uint8List> bgraToPng(pfx.PdfImage image) async {
     final src = image.pixels;
     final rgba = Uint8List(src.length);
     for (var i = 0; i < src.length; i += 4) {
