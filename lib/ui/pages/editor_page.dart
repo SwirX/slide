@@ -1398,6 +1398,7 @@ class _EditorPageState extends State<EditorPage>
   // elements' edges/centers plus the slide's own lines.
   static const double _snapThreshold = 6;
   List<List<double>> _guideSegments = [];
+  final List<SpacingSnap> _spacingHints = [];
   Timer? _guideClearTimer;
 
   List<double> _snapBox(Element moving, List<double> proposed) {
@@ -1476,16 +1477,42 @@ class _EditorPageState extends State<EditorPage>
       segs.add([0, bestH.at, w, bestH.at]);
     }
 
-    if (segs.isEmpty) {
+    // Equal-spacing detection on whichever axis has no competing edge snap.
+    final others =
+        slide.elements.where((e) => e.id != moving.id).toList();
+    _spacingHints.clear();
+    if (bestV == null) {
+      final hSnap = computeHorizontalSpacing(proposed, others,
+          threshold: _snapThreshold);
+      if (hSnap != null) {
+        x += hSnap.offset;
+        _spacingHints.add(hSnap);
+      }
+    }
+    if (bestH == null) {
+      final vSnap = computeVerticalSpacing(proposed, others,
+          threshold: _snapThreshold);
+      if (vSnap != null) {
+        y += vSnap.offset;
+        _spacingHints.add(vSnap);
+      }
+    }
+
+    if (segs.isEmpty && _spacingHints.isEmpty) {
       if (_guideSegments.isNotEmpty) {
         setState(() => _guideSegments = const []);
       }
-      return proposed;
+      return [x, y, proposed[2], proposed[3]];
     }
     setState(() => _guideSegments = segs);
     _guideClearTimer?.cancel();
     _guideClearTimer = Timer(const Duration(milliseconds: 450), () {
-      if (mounted) setState(() => _guideSegments = const []);
+      if (mounted) {
+        setState(() {
+          _guideSegments = const [];
+          _spacingHints.clear();
+        });
+      }
     });
     return [x, y, proposed[2], proposed[3]];
   }
@@ -3010,6 +3037,42 @@ class _EditorPageState extends State<EditorPage>
               width: seg[0] == seg[2] ? 1 : seg[2],
               height: seg[1] == seg[3] ? 1 : seg[3],
               child: ColoredBox(color: Ds.accent.withValues(alpha: 0.8)),
+            ),
+
+        // Equal-spacing badges: red pills showing the shared gap between
+        // flanking neighbours while a drag magnetizes to equal distances.
+        for (final hint in _spacingHints)
+          if (hint.hintRect.length >= 4 &&
+              hint.hintRect[2] > 24 &&
+              hint.hintRect[3] > 12)
+            Positioned(
+              left: hint.vertical
+                  ? hint.hintRect[0]
+                  : hint.hintRect[0] + hint.hintRect[2] / 2 - 26,
+              top: hint.vertical
+                  ? hint.hintRect[1] + hint.hintRect[3] / 2 - 9
+                  : hint.hintRect[1],
+              width: 52,
+              height: 18,
+              child: Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Ds.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${hint.gap.round()}',
+                    style: TextStyle(
+                        fontFamily: Ds.family,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: Colors.white),
+                  ),
+                ),
+              ),
             ),
 
         // Rubber-band rectangle preview.
