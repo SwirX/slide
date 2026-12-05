@@ -1,0 +1,13 @@
+=== T1 QA: 2026-08-29T00:07:12+01:00 ===
+--- happy path: grep -c for placeholder markers ---
+0
+0 (grep exit 1 = no matches)
+--- file size ---
+598 .omo/contracts/model-v2.md
+--- traceability row count ---
+79
+
+--- failure drill: scratch copy with injected TBD ---
+checker CAUGHT injected TBD (count: 1) -> drill PASS
+scratch deleted: yes
+=== T1 RESULT: PASS ===
