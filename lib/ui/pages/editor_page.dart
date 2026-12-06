@@ -14,6 +14,7 @@ import 'package:slide/core/config/app_shortcuts.dart';
 import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/deck_clipboard.dart';
+import 'package:slide/core/services/deck_format_detector.dart';
 import 'package:slide/core/services/document_storage.dart';
 import 'package:slide/core/services/font_library_service.dart';
 import 'package:slide/core/services/font_preferences_service.dart';
@@ -72,7 +73,7 @@ class EditorPage extends StatefulWidget {
 
 class _EditorPageState extends State<EditorPage>
     with WindowListener, SingleTickerProviderStateMixin {
-  final DocumentStorage _documentStorage = DocumentStorage();
+  final DocumentStorage _documentStorage = const DocumentStorage();
   final DeckBundleCodec _deckCodec = DeckBundleCodec();
   final SettingsService _settings = SettingsService.instance;
   late final String _filePath =
@@ -1156,13 +1157,33 @@ class _EditorPageState extends State<EditorPage>
   }
 
   /// Initial launch path: adopt the deck directly, or a legacy JSON file.
+  ///
+  /// Anything else (a .pptx, a PDF, an image, a renamed binary) is reported as
+  /// a toast; it used to reach `readAsString` and crash on utf-8 decode.
   Future<void> _openFromDisk() async {
-    if (_filePath.endsWith('.sldeck')) {
+    final file = File(_filePath);
+    final format = const DeckFormatDetector().detect(file);
+
+    if (format == DeckFormat.sldeck || _filePath.endsWith('.sldeck')) {
       await _adoptLoadedDeck(_filePath);
       return;
     }
-    final loaded = await _documentStorage.load(File(_filePath));
-    if (!mounted || loaded == null) return;
+
+    if (format == DeckFormat.pdf) {
+      await _importPdfFile(file);
+      return;
+    }
+
+    final Presentation loaded;
+    try {
+      loaded = await _documentStorage.load(file);
+    } on DocumentLoadException catch (error) {
+      if (!mounted) return;
+      _toast(error.message);
+      return;
+    }
+    if (!mounted) return;
+
     RecentDecksStore.instance.record(_filePath, loaded.title);
     setState(() {
       _presentation = loaded;
@@ -2625,11 +2646,22 @@ class _EditorPageState extends State<EditorPage>
     } catch (_) {
       return;
     }
-    if (file == null || !mounted || _presentation == null) return;
+    if (file == null) return;
+    await _importPdfFile(File(file.path));
+  }
+
+  /// Converts every page of [pdf] into slides, appending them to the deck.
+  ///
+  /// Split from [_importPdf] so the launch path can import a PDF handed to it
+  /// on the command line without going through the picker.
+  Future<void> _importPdfFile(File pdf) async {
+    if (!mounted) return;
+    if (_presentation == null) _startFreshPresentation();
+    if (!mounted || _presentation == null) return;
 
     try {
       // Structured first: editable text/shapes/images with real geometry.
-      final pages = await PdfSegmentationService.analyze(file.path);
+      final pages = await PdfSegmentationService.analyze(pdf.path);
       if (!mounted) return;
       final dir = Directory(
           '${Directory.systemTemp.path}${Platform.pathSeparator}'
@@ -2642,7 +2674,7 @@ class _EditorPageState extends State<EditorPage>
         final seg = pages[i];
         if (seg.isEmpty) {
           // Nothing extractable (pure scan, exotic encoder) → raster page.
-          final raster = await _rasterPdfPage(file.path, i);
+          final raster = await _rasterPdfPage(pdf.path, i);
           if (raster != null) newSlides.add(raster);
           continue;
         }
@@ -2673,7 +2705,9 @@ class _EditorPageState extends State<EditorPage>
           'Imported ${newSlides.length} page(s)'
           '${ocrPages > 0 ? ', $ocrPages via OCR' : ''}');
       _scheduleSlidePreviewCapture();
-    } catch (error) {
+    } on FileSystemException catch (error) {
+      if (mounted) _toast('PDF import failed: ${error.message}');
+    } on Object catch (error) {
       if (mounted) _toast('PDF import failed: $error');
     }
   }
