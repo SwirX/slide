@@ -43,3 +43,11 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Generated PPTX fixture corpus: regenerate with `python3 tool/make_fixtures.py`
+# (byte-identical output is asserted by tool/ci.sh, so the binaries stay out of git)
+test/fixtures/pptx/*.pptx
+test/fixtures/pptx/.assets/
+
+# Release artifacts
+releases/*/*.tar.gz

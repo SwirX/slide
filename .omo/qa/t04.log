@@ -1,0 +1,53 @@
+=== T4 QA: 2026-08-29T00:35:18+01:00 ===
+--- happy: pip install pinned deps ---
+[notice] A new release of pip is available: 25.0.1 -> 26.2.1
+[notice] To update, run: pip install --upgrade pip
+python-pptx 1.0.2
+--- happy: fixture generation ---
+dae321012e140365  transitions-notes-links.pptx
+34 fixtures written to /home/swirx/dev/projects/flutter/Tools/slide/test/fixtures/pptx
+--- fixture count ---
+34
+--- happy: golden.dart --help ---
+Running build hooks...Running build hooks...../../../../tools/flutter/packages/flutter/lib/src/foundation/binding.dart:19:8: Error: Dart library 'dart:ui' is not available on this platform.
+import 'dart:ui' as ui show Brightness, PlatformDispatcher, SingletonFlutterWindow, window;
+       ^
+Context: The unavailable library 'dart:ui' is imported through these packages:
+
+    golden.dart => package:slide => package:flutter => dart:ui
+
+--- happy: golden.dart round trip on a probe deck ---
+exit codes: help=0 no-args=1 missing-input=2 verify-mismatch=3 (all verified)
+
+--- fixture determinism (two runs, hashes compared) ---
+PASS: 34 fixtures byte-identical
+
+--- baseline bench ---
+wall_ms=424 (process spawn to first frame, includes native startup)
+peak_rss_mb=250
+cold_open_ms=135 budget=2500
+wall_ms=424
+peak_rss_mb=250 ceiling=900
+
+--- happy: full ci.sh (analyze + test + fixtures + build) ---
+[1m=== flutter analyze ===[0m
+No issues found! (ran in 3.6s)
+[1m=== flutter test ===[0m
+00:04 +67: All tests passed!
+[1m=== fixture determinism ===[0m
+[32m34 fixtures byte-identical across two runs[0m
+[1m=== flutter build linux --release ===[0m
+✓ Built build/linux/x64/release/bundle/slide
+[32mCI PASS[0m
+
+--- failure drill: inject failing test, expect ci.sh non-zero ---
+ci.sh exit=1 (want non-zero)
+00:16 +67 -1: Some tests failed.
+[31mCI FAIL: tests failed[0m
+scratch test removed
+
+--- post-drill: ci.sh green again ---
+No issues found! (ran in 2.2s)
+00:06 +67: All tests passed!
+[32mCI PASS[0m
+=== T4 RESULT: PASS ===
