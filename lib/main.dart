@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slide/app/app.dart';
 import 'package:window_manager/window_manager.dart';
@@ -27,5 +28,5 @@ Future<void> main() async {
       },
     );
   }
-  runApp(const App());
+  runApp(const ProviderScope(child: App()));
 }

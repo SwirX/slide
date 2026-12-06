@@ -1,0 +1,22 @@
+=== T2 QA: 2026-08-29T00:10:19+01:00 ===
+--- happy: flutter analyze ---
+Analyzing slide...                                              
+No issues found! (ran in 2.1s)
+--- happy: editor_shell_test ---
+00:00 +0: loading /home/swirx/dev/projects/flutter/Tools/slide/test/editor_shell_test.dart
+00:00 +0: loads a deck, selects element, applies preset, plays timeline
+00:01 +1: inspector tabs all render without overflow
+00:02 +2: All tests passed!
+--- happy: full suite ---
+67 tests passed (see run above)
+--- failure drill: rename provider, confirm analyze flags it ---
+Analyzing slide...                                              
+
+  error • The getter 'historyController' isn't defined for the type 'AppProviders' • lib/di/_scratch_probe.dart:3:51 • undefined_getter
+
+1 issue found. (ran in 3.8s)
+drill PASS: analyze reported undefined_getter for renamed provider
+--- revert verification ---
+Analyzing slide...                                              
+No issues found! (ran in 2.3s)
+=== T2 RESULT: PASS ===
