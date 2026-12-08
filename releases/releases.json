@@ -1,0 +1,25 @@
+{
+  "schema": "slide-releases-1",
+  "releases": [
+    {
+      "app_id": "slide",
+      "platform": "linux",
+      "version": "1.1.0",
+      "release_date": "2026-08-28T23:59:42.223724Z",
+      "min_sdk": null,
+      "min_os": "Ubuntu 22.04",
+      "changelog": [
+        "Wave 0 contracts, harness and release tooling.",
+        "Format sniffing so a pptx no longer crashes open."
+      ],
+      "downloads": [
+        {
+          "label": "portable",
+          "path": "releases/v1.1.0/slide-1.1.0-linux-x64.tar.gz",
+          "size_bytes": 24921227,
+          "checksum_sha256": "2235eefdd23a8a0038204cffb48209d73a1997c5d4efcf535b4a9eda8a8334f6"
+        }
+      ]
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import 'package:slide/document/models/text_element.dart';
 
 void main() {
   test('Presentation save, load, edit element, and delete file pipeline', () async {
-    final storage = DocumentStorage();
+    final storage = const DocumentStorage();
     final tempFilePath = '${Directory.systemTemp.path}/test_presentation.json';
 
     // 1. Create presentation with elements
@@ -36,8 +36,7 @@ void main() {
 
     // 3. Load presentation from file
     final loaded = await storage.load(savedFile);
-    expect(loaded, isNotNull);
-    expect(loaded!.slides.length, equals(1));
+    expect(loaded.slides.length, equals(1));
     expect(loaded.slides.first.elements.length, equals(3));
 
     // 4. Edit elements using copyWith
@@ -52,7 +51,7 @@ void main() {
     // 6. Save modified presentation
     await storage.save(loaded, tempFilePath);
     final reloaded = await storage.load(savedFile);
-    expect(reloaded!.slides.first.elements.length, equals(2));
+    expect(reloaded.slides.first.elements.length, equals(2));
 
     // 7. Delete saved file
     final deleted = await storage.deleteFile(tempFilePath);

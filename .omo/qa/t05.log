@@ -1,0 +1,82 @@
+=== T5 QA: 2026-08-29T01:03:02+01:00 ===
+
+--- happy: --help ---
+Running build hooks...Running build hooks...release.dart - versioned release archiver (hyperion-shaped)
+
+Usage:
+  dart run tool/release.dart <command> [options]
+
+Commands:
+  cut       build, package and record a new release
+  verify    check the archive's integrity
+  list      print every recorded release
+
+--- happy: list on empty archive ---
+no releases recorded
+
+--- happy: cut --dry-run writes nothing ---
+Running build hooks...Running build hooks...plan for linux/1.9.0
+  bump pubspec version to 1.9.0+<next build>
+  run flutter build linux --release
+  package releases/v1.9.0/slide-1.9.0-linux-x64.tar.gz
+  append to releases/releases.json
+  prepend CHANGELOG.md section with:
+    Probe.
+nothing written (--dry-run)
+
+--- happy: real cut (--skip-build, reusing existing bundle) ---
+pubspec version: 1.1.0+2
+packaged 27 files, 23.8 MB
+recorded in releases/releases.json
+prepended CHANGELOG.md
+sha256 2235eefdd23a8a0038204cffb48209d73a1997c5d4efcf535b4a9eda8a8334f6
+
+--- happy: verify ---
+Running build hooks...Running build hooks...checked 1 releases, 1 artifacts
+verify OK
+
+--- happy: verify --hyperion-lint ---
+Running build hooks...Running build hooks...note: hyperion lint checked 1 release documents
+checked 1 releases, 1 artifacts
+verify OK
+
+--- happy: list ---
+Running build hooks...Running build hooks...VERSION       PLATFORM  DATE              SIZE  SHA256        CHANGES
+1.1.0         linux     2026-08-28     23.8 MB  2235eefdd23a        2
+
+=== failure drills ===
+
+drill 1: corrupted sha256
+  exit=3 (want 3)
+  fail: linux/1.1.0 sha256 mismatch for portable: manifest deadeefdd23a8a0038204cffb48209d73a1997c5d4efcf535b4a9eda8a8334f6, recomputed 2235eefdd23a8a0038204cffb48209d73a1997c5d4efcf535b4a9eda8a8334f6
+
+drill 2: artifact missing from disk
+  exit=3 (want 3)
+  fail: linux/1.1.0 artifact missing: releases/v1.1.0/slide-1.1.0-linux-x64.tar.gz
+
+drill 3: non-monotonic release_date
+  exit=3 (want 3)
+  fail: release_date not monotonic: 1.2.0 (2020-01-01T00:00:00.000Z) does not follow 1.1.0 (2026-08-28T23:59:42.223724Z)
+
+drill 4: blank and bulleted changelog entries
+  exit=3 (want 3)
+  fail: linux/1.1.0 changelog entry carries a bullet prefix: "- bulleted entry"; hyperion renders the list itself
+  fail: linux/1.1.0 has a blank changelog entry
+
+drill 5: platform outside hyperion enum (--hyperion-lint)
+  exit=3 (want 3)
+  fail: freebsd/1.1.0 platform "freebsd" is outside the hyperion enum (android, windows, linux)
+
+drill 6: unparseable manifest
+  exit=2 (want 2, precondition not finding)
+  fail: manifest does not parse: Unexpected end of input
+  manifest could not be read; nothing was verified
+
+drill 7: version that does not advance
+  exit=2 (want 2)
+  Running build hooks...Running build hooks...version 1.0.0 does not advance past 1.1.0
+
+drill 8: duplicate version
+  exit=2 (want 2)
+  Running build hooks...Running build hooks...release already recorded: linux/1.1.0
+=== T5 RESULT: PASS ===

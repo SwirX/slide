@@ -1,0 +1,23 @@
+=== FIX: pptx open crash (2026-08-29T00:56:31+01:00) ===
+Reported: FileSystemException 'Failed to decode data using encoding utf-8'
+  at DocumentStorage.load (document_storage.dart:14) via _openFromDisk (editor_page.dart:1164)
+  when opening ~/docs/ExpertSystem_FR.pptx
+
+Root cause: load() called readAsString on any non-.sldeck path. A .pptx is a
+zip, so utf-8 decode threw an unhandled FileSystemException.
+
+Fix: DeckFormatDetector sniffs magic bytes (zip/PDF/PNG/JPEG/GIF/JSON) before
+any parse. DocumentStorage.load dispatches on the detected format and raises
+DocumentLoadException with a user-facing message. _openFromDisk catches it and
+toasts; PDFs on the launch path now route into the existing import.
+
+--- verification: detector on the real file ---
+detected: DeckFormat.pptx
+reported: PowerPoint import is not available yet. Convert the file to PDF and use File > Import PDF in the meantime.
+
+--- new tests ---
+00:00 +14: DocumentStorage.load reports a missing file by name
+00:00 +15: All tests passed!
+
+--- full suite ---
+00:06 +82: All tests passed!

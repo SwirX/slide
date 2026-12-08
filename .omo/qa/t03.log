@@ -1,0 +1,35 @@
+=== T3 QA: 2026-08-29T00:14:32+01:00 ===
+--- happy: flutter analyze with stubs ---
+Analyzing slide...                                              
+No issues found! (ran in 2.2s)
+--- contract vs stub symbol cross-check ---
+PptxPackage            contract:5   stubs:5   OK
+ContentTypes           contract:4   stubs:3   OK
+PartRels               contract:4   stubs:3   OK
+UnitConverter          contract:2   stubs:2   OK
+ThemeResolver          contract:4   stubs:3   OK
+PlaceholderChain       contract:3   stubs:2   OK
+GeometryMapper         contract:2   stubs:2   OK
+PptxImporter           contract:3   stubs:2   OK
+ImportResult           contract:3   stubs:4   OK
+ImportWarning          contract:8   stubs:8   OK
+ImportOptions          contract:3   stubs:5   OK
+PptxExporter           contract:3   stubs:2   OK
+ExportOptions          contract:3   stubs:4   OK
+ExportResult           contract:2   stubs:3   OK
+TimingCompiler         contract:2   stubs:2   OK
+TransitionMapper       contract:2   stubs:2   OK
+FallbackStrategy       contract:7   stubs:8   OK
+PptxFormatException    contract:3   stubs:4   OK
+PlaceholderSpec        contract:4   stubs:5   OK
+ImportSeverity         contract:2   stubs:4   OK
+
+--- failure drill: call a stub, confirm UnimplementedError ---
+00:00 +0: loading /home/swirx/dev/projects/flutter/Tools/slide/test/_scratch_stub_throws_test.dart
+00:00 +0: stub throws UnimplementedError
+00:00 +1: All tests passed!
+drill PASS: stubs throw UnimplementedError; scratch test removed
+--- post-drill analyze ---
+Analyzing slide...                                              
+No issues found! (ran in 2.2s)
+=== T3 RESULT: PASS ===

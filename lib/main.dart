@@ -1,11 +1,15 @@
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, stdout;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slide/app/app.dart';
+import 'package:slide/core/startup_trace.dart';
 import 'package:window_manager/window_manager.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
+  StartupTrace.markProcessStart();
   WidgetsFlutterBinding.ensureInitialized();
   // Desktop builds draw their own chrome (AppTitleBar), so the native
   // title bar goes away; other platforms keep the system defaults.
@@ -27,5 +31,15 @@ Future<void> main() async {
       },
     );
   }
-  runApp(const App());
+
+  // tool/bench.sh parses this line to measure cold open, and --smoke-open
+  // gives it a way to time a launch without leaving a window behind.
+  SchedulerBinding.instance.addPostFrameCallback((_) {
+    stdout.writeln(StartupTrace.firstFrameLine());
+    if (arguments.contains('--smoke-open')) {
+      windowManager.destroy();
+    }
+  });
+
+  runApp(const ProviderScope(child: App()));
 }
