@@ -115,7 +115,7 @@ class MediaElement extends Element {
       json['autoplay'] as bool? ?? false,
       json['loop'] as bool? ?? false,
       (json['volume'] as num?)?.toDouble() ?? 1.0,
-      List<double>.from(json['boundingBox'] ?? [50, 50, 320, 180]),
+      Element.readBoundingBox(json['boundingBox'], const [50, 50, 320, 180]),
       json['name'] as String?,
     );
   }

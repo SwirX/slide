@@ -15,7 +15,7 @@ void main() {
 
   setUp(() {
     slide = Slide(id: 's', title: 't', elements: [
-      TextElement(id: 'a', text: 'x', boundingBox: [0, 0, 10, 10]),
+      TextElement.plain(id: 'a', text: 'x', boundingBox: [0, 0, 10, 10]),
     ]);
     slide.animations.add(ElementAnimation(
       id: 'an',

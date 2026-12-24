@@ -103,7 +103,7 @@ void main() {
           Slide(
             id: 'slide-1',
             title: 'One',
-            elements: [TextElement(id: 'text-1', text: 'Body')],
+            elements: [TextElement.plain(id: 'text-1', text: 'Body')],
           ),
         ],
       );

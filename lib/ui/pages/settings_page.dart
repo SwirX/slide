@@ -1,354 +1,274 @@
 import 'package:flutter/material.dart';
-import 'package:slide/core/config/app_shortcuts.dart';
-import 'package:slide/core/services/font_library_service.dart';
-import 'package:slide/core/services/font_preferences_service.dart';
-import 'package:slide/core/services/settings_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slide/core/branding/app_identity.dart';
+import 'package:slide/core/settings/settings_controller.dart';
+import 'package:slide/core/settings/settings_snapshot.dart';
 import 'package:slide/ui/components/app_title_bar.dart';
+import 'package:slide/ui/pages/settings/settings_catalog.dart';
+import 'package:slide/ui/pages/settings/settings_sections.dart';
 import 'package:slide/ui/theme/design.dart';
+import 'package:slide/ui/theme/design_v2.dart';
 
-/// App preferences: saving behavior, editing defaults, a shortcut
-/// reference, and version info. Values persist through [SettingsService].
-class SettingsPage extends StatefulWidget {
+/// App preferences.
+///
+/// Two panes: a navigation rail listing the sections, and a scrolling detail
+/// pane showing one section at a time. One section at a time rather than one
+/// long scroll because the section count keeps growing, and a rail turns
+/// "where is that setting" into a single glance.
+///
+/// Search filters across every section at once, so a user who does not know
+/// which section owns a setting still finds it. Matching runs over a
+/// pre-lowercased index in [SettingsCatalog], not over the widget tree.
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
-  final SettingsService _settings = SettingsService.instance;
+class _SettingsPageState extends ConsumerState<SettingsPage> {
+  SettingsSection _section = SettingsSection.general;
+  String _query = '';
+
+  /// Rebuilt only when the query changes, not on every frame, because matching
+  /// scans the whole catalogue.
+  Set<String>? _visibleIds;
+  Set<SettingsSection> _matchingSections = SettingsSection.values.toSet();
+
+  final ScrollController _detailScroll = ScrollController();
+
+  /// Captured during the first build.
+  ///
+  /// `ref` is unusable from `dispose`, so the notifier is held directly to
+  /// flush pending writes on close. Without this, a change made in the moment
+  /// before the page closes is lost to the debounce.
+  SettingsNotifier? _notifier;
 
   @override
-  void initState() {
-    super.initState();
-    _settings.load();
-    FontPreferencesService.instance.load();
+  void dispose() {
+    _detailScroll.dispose();
+    _notifier?.flush();
+    super.dispose();
   }
+
+  void _onQueryChanged(String query) {
+    if (query == _query) return;
+    final visible = SettingsCatalog.matchingIds(query);
+    final sections = SettingsCatalog.matchingSections(query);
+
+    setState(() {
+      _query = query;
+      _visibleIds = visible;
+      _matchingSections = sections;
+      // Jump to the first section that has a hit, so results are on screen
+      // without a second click.
+      if (sections.isNotEmpty && !sections.contains(_section)) {
+        _section = sections.first;
+      }
+    });
+    if (_detailScroll.hasClients) _detailScroll.jumpTo(0);
+  }
+
+  bool get _hasQuery => _query.trim().isNotEmpty;
+
+  bool get _currentSectionHasResults =>
+      !_hasQuery || _matchingSections.contains(_section);
 
   @override
   Widget build(BuildContext context) {
+    _notifier = ref.read(settingsProvider.notifier);
+    final sections = SettingsSection.values;
+
     return Scaffold(
       backgroundColor: Ds.bg,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppTitleBar(
-            title: 'Slide — Settings',
-            trailing: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FlatActionButton(
-                  label: 'Done',
-                  icon: Icons.check_rounded,
-                  expanded: false,
-                  onTap: () => Navigator.of(context).pop(),
-                ),
-              ),
-            ],
-          ),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Settings',
-                          style: TextStyle(
-                              fontFamily: Ds.family,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.4,
-                              color: Ds.textPrimary)),
-                      const SizedBox(height: 18),
-                      _savingSection(),
-                      const SizedBox(height: 14),
-                      _editingSection(),
-                      const SizedBox(height: 14),
-                      _shortcutsSection(),
-                      const SizedBox(height: 14),
-                      _aboutSection(),
-                    ],
+      body: Shortcuts(
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.escape): _CloseIntent(),
+        },
+        child: Actions(
+          actions: {
+            _CloseIntent: CallbackAction<_CloseIntent>(
+              onInvoke: (_) {
+                Navigator.of(context).maybePop();
+                return null;
+              },
+            ),
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppTitleBar(
+                title: '${AppIdentity.name} — Settings',
+                trailing: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FlatActionButton(
+                      label: 'Done',
+                      icon: Icons.check_rounded,
+                      expanded: false,
+                      onTap: () => Navigator.of(context).maybePop(),
+                    ),
                   ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ------------------------------------------------------------- sections
-
-  Widget _savingSection() {
-    return _card(
-      icon: Icons.save_outlined,
-      title: 'Saving',
-      children: [
-        _switchRow(
-          label: 'Autosave',
-          hint:
-              'Periodically saves the open deck. Untitled decks are skipped '
-              'until they have a file to write to.',
-          value: _settings.autosaveEnabled,
-          onChanged: (v) => setState(() {
-            _settings.setAutosave(enabled: v);
-          }),
-        ),
-        if (_settings.autosaveEnabled) ...[
-          const SizedBox(height: 10),
-          _row(
-            label: 'Autosave interval',
-            child: SelectField<int>(
-              dense: true,
-              value: _settings.autosaveIntervalSeconds,
-              options: const [
-                (15, 'Every 15 seconds'),
-                (30, 'Every 30 seconds'),
-                (60, 'Every minute'),
-                (120, 'Every 2 minutes'),
-                (300, 'Every 5 minutes'),
-              ],
-              onChanged: (v) => setState(() {
-                _settings.setAutosave(intervalSeconds: v);
-              }),
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        _row(
-          label: 'Default save format',
-          hint: 'Used by Ctrl+S and exports before you pick one explicitly.',
-          child: SelectField<String>(
-            dense: true,
-            value: _settings.defaultSaveMode,
-            options: const [
-              ('full', 'Full deck (media + fonts)'),
-              ('light', 'Light document (elements only)'),
-            ],
-            onChanged: (v) => setState(() {
-              _settings.setDefaultSaveMode(v);
-            }),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _editingSection() {
-    final imported = FontLibraryService.instance.importedFonts.keys.toList()
-      ..sort();
-    final family = FontPreferencesService.instance.defaultFamily;
-    return _card(
-      icon: Icons.tune_rounded,
-      title: 'Editing',
-      children: [
-        _row(
-          label: 'Default text font',
-          hint: 'Applied to newly created text boxes.',
-          child: SelectField<String>(
-            dense: true,
-            value: family,
-            options: [
-              ('Inter', 'Inter'),
-              ...imported.map((f) => (f, f)),
-            ],
-            onChanged: (v) => setState(() {
-              FontPreferencesService.instance.setDefault(v);
-            }),
-          ),
-        ),
-        const SizedBox(height: 10),
-        _switchRow(
-          label: 'Auto-keyframe by default',
-          hint:
-              'New editor sessions start with the timeline magnet on: edits '
-              'made under the playhead write keyframes automatically.',
-          value: _settings.autoKeyDefault,
-          onChanged: (v) => setState(() {
-            _settings.setAutoKeyDefault(v);
-          }),
-        ),
-      ],
-    );
-  }
-
-  Widget _shortcutsSection() {
-    final entries = <(String, String)>[
-      ('Save', AppShortcuts.hint('save', '')),
-      ('Undo', AppShortcuts.hint('undo', '')),
-      ('Redo', AppShortcuts.hint('redo', '')),
-      ('Duplicate element', AppShortcuts.hint('duplicate', '')),
-      ('Copy', AppShortcuts.hint('copy', '')),
-      ('Paste', AppShortcuts.hint('paste', '')),
-      ('Group selection', AppShortcuts.hint('group', '')),
-      ('Ungroup selection', AppShortcuts.activators('ungroup').isEmpty
-          ? ''
-          : '(Ctrl+Shift+G)'),
-      ('Present', AppShortcuts.hint('present', '')),
-    ];
-    return _card(
-      icon: Icons.keyboard_outlined,
-      title: 'Keyboard shortcuts',
-      children: [
-        for (var i = 0; i < entries.length; i++) ...[
-          if (i > 0) const SizedBox(height: 6),
-          _row(label: entries[i].$1, child: _keycap(entries[i].$2)),
-        ],
-        const SizedBox(height: 10),
-        Text(
-          'Tools: V select · T text · P pen · I image · R shape · O circle · '
-          'W star · L line · A arrow. Delete removes the selection; arrows '
-          'nudge, Shift+arrows nudge by ten.',
-          style: Ds.tiny.copyWith(color: Ds.textTertiary, height: 1.5),
-        ),
-      ],
-    );
-  }
-
-  Widget _aboutSection() {
-    return _card(
-      icon: Icons.info_outline_rounded,
-      title: 'About',
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: Ds.accent.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: const Icon(Icons.slideshow_outlined,
-                  size: 19, color: Ds.accent),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Slide',
-                      style: TextStyle(
-                          fontFamily: Ds.family,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Ds.textPrimary)),
-                  const SizedBox(height: 2),
-                  Text('A hand-rolled presentation editor · v1.0.0',
-                      style: TextStyle(
-                          fontFamily: Ds.family,
-                          fontSize: 11,
-                          color: Ds.textTertiary)),
                 ],
               ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------------- parts
-
-  Widget _card({
-    required IconData icon,
-    required String title,
-    required List<Widget> children,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 15),
-      decoration: BoxDecoration(
-        color: Ds.panel,
-        borderRadius: BorderRadius.circular(Ds.rLg),
-        border: Border.all(color: Ds.hairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 14, color: Ds.textTertiary),
-              const SizedBox(width: 7),
-              Text(title.toUpperCase(), style: Ds.label),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    NavigationRail2(
+                      selectedIndex: sections.indexOf(_section),
+                      onSelected: (index) {
+                        setState(() => _section = sections[index]);
+                        if (_detailScroll.hasClients) _detailScroll.jumpTo(0);
+                      },
+                      header: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+                        child: FilterField(
+                          hint: 'Search settings',
+                          onChanged: _onQueryChanged,
+                        ),
+                      ),
+                      items: [
+                        for (final section in sections)
+                          (
+                            icon: SettingsCatalog.iconFor(section),
+                            label: section.label,
+                            badge: _hasQuery &&
+                                    _matchingSections.contains(section)
+                                ? '•'
+                                : null,
+                          ),
+                      ],
+                      footer: _RailFooter(query: _query),
+                    ),
+                    Expanded(
+                      child: _DetailPane(
+                        controller: _detailScroll,
+                        section: _section,
+                        visibleIds: _visibleIds,
+                        query: _query,
+                        hasResults: _currentSectionHasResults,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          ...children,
-        ],
+        ),
       ),
     );
   }
+}
 
-  Widget _row({required String label, String? hint, required Widget child}) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label,
-                  style: TextStyle(
-                      fontFamily: Ds.family,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: Ds.textPrimary)),
-              if (hint != null) ...[
-                const SizedBox(height: 2),
-                Text(hint,
-                    style: Ds.tiny.copyWith(
-                        color: Ds.textTertiary, height: 1.35)),
+class _CloseIntent extends Intent {
+  const _CloseIntent();
+}
+
+class _DetailPane extends StatelessWidget {
+  const _DetailPane({
+    required this.controller,
+    required this.section,
+    required this.visibleIds,
+    required this.query,
+    required this.hasResults,
+  });
+
+  final ScrollController controller;
+  final SettingsSection section;
+  final Set<String>? visibleIds;
+  final String query;
+  final bool hasResults;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!hasResults) {
+      return Center(child: NoResults(query: query));
+    }
+
+    return Scrollbar(
+      controller: controller,
+      child: SingleChildScrollView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(
+          Ds2.gutter + 8,
+          Ds2.gutter + 4,
+          Ds2.gutter + 8,
+          48,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(section.label, style: Ds2.displayTitle),
+                const SizedBox(height: 6),
+                Text(
+                  SettingsCatalog.descriptionFor(section),
+                  style: Ds2.rowHint.copyWith(fontSize: 12),
+                ),
+                const SizedBox(height: 20),
+                // Keyed on the section so switching panes animates in fresh
+                // rather than cross-fading two unrelated layouts.
+                AnimatedSwitcher(
+                  duration: Motion.sectionSwap,
+                  switchInCurve: Motion.enter,
+                  switchOutCurve: Motion.out,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.012),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: SettingsSectionView(
+                    key: ValueKey('$section-${visibleIds?.length ?? -1}'),
+                    section: section,
+                    visibleIds: visibleIds,
+                  ),
+                ),
               ],
-            ],
+            ),
           ),
         ),
-        const SizedBox(width: 18),
-        child,
-      ],
+      ),
     );
   }
+}
 
-  Widget _switchRow({
-    required String label,
-    required String hint,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return _row(
-      label: label,
-      hint: hint,
-      child: Switch(value: value, onChanged: onChanged),
-    );
-  }
+class _RailFooter extends StatelessWidget {
+  const _RailFooter({required this.query});
 
-  Widget _keycap(String combo) {
-    final keys =
-        combo.replaceAll(RegExp(r'[()]'), '').split('+').where((k) => k.isNotEmpty).toList();
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < keys.length; i++) ...[
-          if (i > 0) const SizedBox(width: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(
-              color: Ds.raised,
-              borderRadius: BorderRadius.circular(Ds.rSm),
-              border: Border.all(color: Ds.hairline),
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasQuery = query.trim().isNotEmpty;
+    final matchCount = SettingsCatalog.matchingIds(query)?.length;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Ds.hairline)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              hasQuery
+                  ? '$matchCount ${matchCount == 1 ? 'match' : 'matches'}'
+                  : '${SettingsCatalog.entries.length} settings',
+              style: Ds2.rowHint,
             ),
-            child: Text(keys[i],
-                style: TextStyle(
-                    fontFamily: Ds.family,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Ds.textSecondary)),
           ),
+          Text('v${AppIdentity.version}', style: Ds2.monoValue),
         ],
-      ],
+      ),
     );
   }
 }

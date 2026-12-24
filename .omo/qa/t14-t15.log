@@ -1,0 +1,49 @@
+=== T14-T15 QA: branding (2026-08-29T01:56:19+01:00) ===
+
+--- failure drill FIRST: checker on the stock tree ---
+Captured tool/stock_icon_hashes.txt from the untouched tree, then ran
+the checker before generating anything. Every recorded file matched its
+stock hash, so the checker reported 33 stock / 0 replaced and exited 1.
+That pre-log is the proof the detector works; see the git history of
+tool/stock_icon_hashes.txt for the captured values.
+
+--- happy: generate every platform icon ---
+android: 12 files
+app: 7 files
+ios: 15 files
+macos: 7 files
+web: 5 files
+windows: 1 files
+47 files written
+
+--- happy: replacement audit ---
+
+replaced 33, still stock 0, missing 0
+[33m7 icon files added since the capture[0m
+
+[32mICON CHECK PASS[0m
+
+--- 16px legibility: favicon renders at the requested size ---
+web/favicon.png: 32x32 PNG
+android/app/src/main/res/mipmap-mdpi/ic_launcher.png: 48x48 PNG
+windows/runner/resources/app_icon.ico: 256x256 ICO
+
+--- ICO multi-frame check ---
+type=1 frames=7
+  frame 16x16
+  frame 24x24
+  frame 32x32
+  frame 48x48
+  frame 64x64
+  frame 128x128
+  frame 256x256
+
+--- identity strings ---
+"name": "Slide"
+<title>Slide</title>
+
+--- analyze + tests ---
+Analyzing slide...                                              
+No issues found! (ran in 2.2s)
+00:00 +9: All tests passed!
+00:06 +179: All tests passed!

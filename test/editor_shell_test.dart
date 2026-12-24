@@ -28,7 +28,7 @@ void main() {
           title: 'One',
           backgroundColorHex: '#FFFFFF',
           elements: [
-            TextElement(
+            TextElement.plain(
               id: 't1',
               text: 'Hello',
               boundingBox: [200, 200, 300, 80],

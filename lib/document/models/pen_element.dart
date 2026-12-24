@@ -45,7 +45,7 @@ class PenElement extends Element {
       id: json['id'],
       points: List<double>.from(json['points'] ?? []),
       boundingBox:
-          List<double>.from(json['boundingBox'] ?? [50, 50, 200, 150]),
+          Element.readBoundingBox(json['boundingBox'], const [50, 50, 200, 150]),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
       opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,

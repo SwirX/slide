@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slide/app/app.dart';
+import 'package:slide/core/branding/app_identity.dart';
 import 'package:slide/core/startup_trace.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -24,9 +25,11 @@ Future<void> main(List<String> arguments) async {
       const WindowOptions(
         titleBarStyle: TitleBarStyle.hidden,
         minimumSize: Size(940, 600),
+        title: AppIdentity.name,
       ),
       () async {
         await windowManager.setSize(const Size(1280, 800));
+        await WindowIconService.apply();
         await windowManager.show();
       },
     );

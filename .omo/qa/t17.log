@@ -1,0 +1,34 @@
+=== T17 QA: settings page rebuild (2026-08-29T02:21:19+01:00) ===
+
+--- analyze ---
+Analyzing slide...                                              
+No issues found! (ran in 2.2s)
+
+--- settings page suite (35 tests) ---
+00:03 +35: All tests passed!
+
+--- happy paths asserted ---
+  rail lists every section; opens on General
+  selecting a rail item swaps the detail pane
+  quality toggle persists across a simulated restart
+  search filters across sections and jumps to the first hit
+  clearing the search restores hidden rows without leaving the section
+  footer reports the live match count
+  per-section reset restores only that section
+  dependent rows hide when their parent toggle is off
+  shortcuts render as keycaps; about reads the version from AppIdentity
+
+--- failure paths asserted ---
+  a query with no hits shows the empty state, not a blank pane
+  a corrupt settings file still renders the page
+  a destructive action asks first, and cancelling leaves the value alone
+
+--- accessibility asserted ---
+  focus ring contrast computed against panel, raised and sunken: all >= 3:1
+  row height >= 24px pointer target minimum
+  colour swatches carry names in semantics, so choice is not colour-only
+  no overflow at 940x600, the app's minimum window size
+  no overflow at 1.3x text scale
+
+--- full suite ---
+00:08 +245: All tests passed!

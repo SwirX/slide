@@ -1,3 +1,5 @@
+import 'package:slide/document/models/deck/slide_size.dart';
+import 'package:slide/document/models/deck/theme_slots.dart';
 import 'package:slide/document/models/slide.dart';
 
 import 'package:slide/document/models/animation_curves.dart';
@@ -17,6 +19,14 @@ class Presentation {
   /// User-created easing curves shared by every slide in the deck.
   final List<CurveDef> customCurves;
 
+  /// Stage dimensions in logical pixels. Per-deck so a 4:3 import does not
+  /// resize a 16:9 deck open in another window.
+  SlideSize slideSize;
+
+  /// Theme resolved from an imported deck. Null for decks authored in Slide,
+  /// which fall back to the app palette.
+  ThemeSlots? theme;
+
   Presentation({
     required this.id,
     required this.title,
@@ -29,7 +39,13 @@ class Presentation {
     this.updatedAt,
     this.thumbnailPath,
     List<CurveDef>? customCurves,
+    this.slideSize = const SlideSize(),
+    this.theme,
   }) : customCurves = customCurves ?? [];
+
+  double get stageWidth => slideSize.width;
+
+  double get stageHeight => slideSize.height;
 
   Map<String, dynamic> toJson() {
     return {
@@ -44,6 +60,8 @@ class Presentation {
       'updatedAt': updatedAt?.toIso8601String(),
       'thumbnailPath': thumbnailPath,
       'customCurves': customCurves.map((c) => c.toJson()).toList(),
+      'slideSize': slideSize.toJson(),
+      if (theme != null) 'theme': theme!.toJson(),
     };
   }
 
@@ -68,6 +86,14 @@ class Presentation {
       customCurves: ((json['customCurves'] as List?) ?? [])
           .map((c) => CurveDef.fromJson(Map<String, dynamic>.from(c)))
           .toList(),
+      // Absent in sldeck-1; the 16:9 default matches what those decks assumed.
+      slideSize: json['slideSize'] is Map
+          ? SlideSize.fromJson(
+              Map<String, dynamic>.from(json['slideSize'] as Map))
+          : const SlideSize(),
+      theme: json['theme'] is Map
+          ? ThemeSlots.fromJson(Map<String, dynamic>.from(json['theme'] as Map))
+          : null,
     );
   }
 

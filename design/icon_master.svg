@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Slide">
+  <title>Slide</title>
+  <!--
+    Export master: the 24x24 glyph scaled 32x and centred on a rounded plate.
+    Kept as its own file rather than generated from icon.svg so the plate
+    radius and the glyph inset are reviewable, and so the monochrome
+    foreground (icon_foreground.svg) can drop the plate without a code path.
+  -->
+  <rect width="1024" height="1024" rx="224" fill="#111318"/>
+  <g transform="translate(192 192) scale(26.666667)" fill="#5B8DEF">
+    <path d="M3.5 4.5a1 1 0 0 1 1-1h10.25L20.5 9.25V13h-2V10.5h-4.25a1 1 0 0 1-1-1V5.5H5.5v13h6.75v2H4.5a1 1 0 0 1-1-1z"/>
+    <path d="M15.25 5.16 18.84 8.5h-3.59z"/>
+    <path d="M14.5 14.5v7.34l1.86-1.86h2.72z"/>
+  </g>
+</svg>

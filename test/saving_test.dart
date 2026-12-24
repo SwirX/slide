@@ -13,7 +13,7 @@ void main() {
     final tempFilePath = '${Directory.systemTemp.path}/test_presentation.json';
 
     // 1. Create presentation with elements
-    final textEl = TextElement(id: 'text_1', text: 'Hello World', fontSize: 20);
+    final textEl = TextElement.plain(id: 'text_1', text: 'Hello World', fontSize: 20);
     final imageEl = ImageElement(id: 'img_1', imageUrl: 'https://example.com/logo.png');
     final shapeEl = ShapeElement(id: 'shape_1', shapeType: 'rectangle');
 

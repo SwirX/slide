@@ -59,6 +59,14 @@ class RecentDecksStore {
     _persist();
   }
 
+  /// Empties the list. Deck files on disk are untouched.
+  void clear() {
+    load();
+    if (_entries.isEmpty) return;
+    _entries = [];
+    _persist();
+  }
+
   void _persist() {
     try {
       _storeFile.writeAsStringSync(jsonEncode(_entries));

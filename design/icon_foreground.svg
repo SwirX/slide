@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Slide">
+  <title>Slide</title>
+  <!--
+    Android adaptive foreground and maskable web icon.
+
+    The glyph sits inside the 66% safe zone (338..686 of 1024) because the
+    launcher may crop this layer to a circle, a squircle or a rounded square.
+    No plate: the background layer supplies it.
+  -->
+  <g transform="translate(299 299) scale(18.958333)" fill="#5B8DEF">
+    <path d="M3.5 4.5a1 1 0 0 1 1-1h10.25L20.5 9.25V13h-2V10.5h-4.25a1 1 0 0 1-1-1V5.5H5.5v13h6.75v2H4.5a1 1 0 0 1-1-1z"/>
+    <path d="M15.25 5.16 18.84 8.5h-3.59z"/>
+    <path d="M14.5 14.5v7.34l1.86-1.86h2.72z"/>
+  </g>
+</svg>

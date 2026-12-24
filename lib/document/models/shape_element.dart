@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:slide/core/constants/enums.dart';
 import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/geometry/geometry_ref.dart';
+import 'package:slide/document/models/paint/effect_model.dart';
+import 'package:slide/document/models/paint/fill_model.dart';
 
 class ShapeElement extends Element {
   /// Converts legacy signed open-shape boxes (extents carried the drag
@@ -38,6 +41,10 @@ class ShapeElement extends Element {
     super.name,
     super.anchorX = 0.5,
     super.anchorY = 0.5,
+    super.hyperlink,
+    super.effect,
+    super.fillOverride,
+    super.geometry,
   }) : super(type: ElementType.shape);
 
   @override
@@ -56,6 +63,7 @@ class ShapeElement extends Element {
       'strokeColorHex': strokeColorHex,
       'strokeWidth': strokeWidth,
       'name': name,
+      ...v2FieldsToJson(),
     };
   }
 
@@ -71,6 +79,10 @@ class ShapeElement extends Element {
     double? anchorX,
     double? anchorY,
     String? name,
+    String? hyperlink,
+    EffectModel? effect,
+    FillModel? fillOverride,
+    GeometryRef? geometry,
   }) {
     return ShapeElement(
       id: id,
@@ -85,14 +97,19 @@ class ShapeElement extends Element {
       anchorX: anchorX ?? this.anchorX,
       anchorY: anchorY ?? this.anchorY,
       name: name ?? this.name,
+      hyperlink: hyperlink ?? this.hyperlink,
+      effect: effect ?? this.effect,
+      fillOverride: fillOverride ?? this.fillOverride,
+      geometry: geometry ?? this.geometry,
     );
   }
 
   factory ShapeElement.fromJson(Map<String, dynamic> json) {
+    final v2 = Element.readV2Fields(json);
     return ShapeElement(
       id: json['id'],
       shapeType: json['shapeType'],
-      boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
+      boundingBox: Element.readBoundingBox(json['boundingBox']),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
       opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
@@ -102,6 +119,10 @@ class ShapeElement extends Element {
       anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
       anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
       name: json['name'] as String?,
+      hyperlink: v2.hyperlink,
+      effect: v2.effect,
+      fillOverride: v2.fillOverride,
+      geometry: v2.geometry,
     );
   }
 }

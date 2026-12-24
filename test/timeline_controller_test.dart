@@ -12,7 +12,7 @@ void main() {
   late Slide slide;
   late TimelineController controller;
 
-  TextElement makeText(String id, {double x = 10}) => TextElement(
+  TextElement makeText(String id, {double x = 10}) => TextElement.plain(
         id: id,
         text: 'hi',
         boundingBox: [x, 20, 100, 40],
@@ -306,8 +306,8 @@ void main() {
 
   group('changedAnimatableProperties', () {
     test('reports exactly the values that moved', () {
-      final a = TextElement(id: 'a', text: 'hi', boundingBox: [10, 20, 100, 40]);
-      final b = TextElement(
+      final a = TextElement.plain(id: 'a', text: 'hi', boundingBox: [10, 20, 100, 40]);
+      final b = TextElement.plain(
         id: 'a',
         text: 'hi',
         boundingBox: [12, 20, 100, 44],
@@ -321,7 +321,7 @@ void main() {
     });
 
     test('empty for identical or missing elements', () {
-      final a = TextElement(id: 'a', text: 'hi');
+      final a = TextElement.plain(id: 'a', text: 'hi');
       expect(TimelineController.changedAnimatableProperties(a, a), isEmpty);
       expect(
         TimelineController.changedAnimatableProperties(null, a),

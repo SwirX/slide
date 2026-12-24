@@ -11,6 +11,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:slide/core/config/app_shortcuts.dart';
+import 'package:slide/core/branding/app_identity.dart';
 import 'package:slide/core/services/canvas_color_sampler.dart';
 import 'package:slide/core/services/deck_bundle_codec.dart';
 import 'package:slide/core/services/deck_clipboard.dart';
@@ -1266,11 +1267,13 @@ class _EditorPageState extends State<EditorPage>
 
   Future<void> _syncWindowTitle({String? path}) async {
     try {
-      final name = path?.split(Platform.pathSeparator).last;
-      final dirty = _hasUnsavedChanges ? ' •' : '';
-      final title = '${_presentation?.title ?? 'Slide'}$dirty'
-          '${name != null ? ' — $name' : ''}';
-      await windowManager.setTitle(title);
+      await windowManager.setTitle(
+        AppIdentity.windowTitle(
+          documentTitle: _presentation?.title,
+          fileName: path?.split(Platform.pathSeparator).last,
+          isDirty: _hasUnsavedChanges,
+        ),
+      );
     } catch (_) {}
   }
 
@@ -1941,7 +1944,7 @@ class _EditorPageState extends State<EditorPage>
   Element? _newElementForDrag(Offset start, Offset current) {
     switch (_activeTool) {
       case CanvasTool.text:
-        return TextElement(
+        return TextElement.plain(
           id: UniqueKey().toString(),
           text: '',
           fillColorHex: _defaultInkColor(),
@@ -2960,7 +2963,7 @@ class _EditorPageState extends State<EditorPage>
     final element = _singleSelection;
     return InspectorPanel(
       slide: _currentSlide,
-      selectedElement: element ?? TextElement(id: '', text: ''),
+      selectedElement: element ?? TextElement.plain(id: '', text: ''),
       selectionCount: _selectedElementIds.length,
       selectedLabel: _selectedElementLabel(),
       customCurves: _presentation?.customCurves ?? const [],
