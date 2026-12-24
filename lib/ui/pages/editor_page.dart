@@ -2010,6 +2010,20 @@ class _EditorPageState extends State<EditorPage>
         coalesceKey: 'add-curve:${curve.id}');
   }
 
+  /// Replaces a deck curve in place.
+  ///
+  /// Keyframes reference curves by id, so editing one has to keep the id or
+  /// every keyframe using it would silently fall back to linear.
+  void _updateCustomCurve(CurveDef curve) {
+    final deck = _presentation;
+    if (deck == null) return;
+    final index =
+        deck.customCurves.indexWhere((existing) => existing.id == curve.id);
+    if (index == -1) return;
+    _mutate(() => deck.customCurves[index] = curve,
+        coalesceKey: 'edit-curve:${curve.id}');
+  }
+
   void _deleteCustomCurve(String curveId) {
     if (_presentation == null) return;
     _mutate(
@@ -3215,6 +3229,13 @@ class _EditorPageState extends State<EditorPage>
           customCurves: _presentation!.customCurves,
           onCreate: _addCustomCurve,
           onDelete: _deleteCustomCurve,
+          onUpdate: _updateCustomCurve,
+          // Opening from the timeline seeds the editor with the selected
+          // keyframe's curve and applies the choice back to it on Apply.
+          initialSelectionId: _timeline.selectedKeyframeEasingId,
+          onApply: _timeline.hasKeyframeSelection
+              ? _timeline.applyEasingToSelection
+              : null,
         );
       },
       onNotesChanged: (text) {

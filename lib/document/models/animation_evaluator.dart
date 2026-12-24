@@ -35,8 +35,7 @@ class AnimationEvaluator {
         final span = to.timeMs - from.timeMs;
         final local = span <= 0 ? 1.0 : (timeMs - from.timeMs) / span;
         final eased =
-            findCurve(to.easingId, extra: extraCurves)?.cubic.transform(local) ??
-                local;
+            resolveEasing(to.easingId, extra: extraCurves).transform(local);
         return from.value + (to.value - from.value) * eased;
       }
     }
@@ -100,8 +99,7 @@ class AnimationEvaluator {
         final span = to.timeMs - from.timeMs;
         final local = span <= 0 ? 1.0 : (timeMs - from.timeMs) / span;
         final eased =
-            findCurve(to.easingId, extra: extraCurves)?.cubic.transform(local) ??
-                local;
+            resolveEasing(to.easingId, extra: extraCurves).transform(local);
         return encode(mix(a, b, eased));
       }
     }

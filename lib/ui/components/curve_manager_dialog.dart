@@ -1,200 +1,418 @@
 import 'package:flutter/material.dart';
-
 import 'package:slide/document/models/animation_curves.dart';
-import 'package:slide/ui/components/bezier_curve_editor.dart';
+import 'package:slide/document/models/easing/easing_curve.dart';
+import 'package:slide/ui/components/curves/bezier_curve_editor.dart';
+import 'package:slide/ui/components/curves/easing_curve_editor.dart';
+import 'package:slide/ui/theme/design.dart';
+import 'package:slide/ui/theme/design_v2.dart';
 
-/// Dialog listing built-in and deck-defined curves; can launch the bezier
-/// creator to append a new custom curve.
-class CurveManagerDialog extends StatelessWidget {
-  final List<CurveDef> customCurves;
-  final ValueChanged<CurveDef> onCreate;
-  final ValueChanged<String> onDelete;
-
+/// Curve library: the deck's curves on the left, a full editor on the right.
+///
+/// Replaces the old two-step flow (list dialog, then a separate creator) with
+/// one surface, because picking a curve and shaping it are the same task. Every
+/// curve in the deck is selectable, and editing one shows its motion
+/// immediately.
+class CurveManagerDialog extends StatefulWidget {
   const CurveManagerDialog({
     super.key,
     required this.customCurves,
     required this.onCreate,
     required this.onDelete,
+    this.onUpdate,
+    this.initialSelectionId,
+    this.onApply,
   });
+
+  final List<CurveDef> customCurves;
+  final ValueChanged<CurveDef> onCreate;
+  final ValueChanged<String> onDelete;
+
+  /// Replaces an existing custom curve. Null disables editing of saved curves.
+  final ValueChanged<CurveDef>? onUpdate;
+
+  /// Curve to open on, when the dialog was launched from a keyframe.
+  final String? initialSelectionId;
+
+  /// Applies the selected curve to whatever opened the dialog, and closes it.
+  final ValueChanged<String>? onApply;
 
   static Future<void> show(
     BuildContext context, {
     required List<CurveDef> customCurves,
     required ValueChanged<CurveDef> onCreate,
     required ValueChanged<String> onDelete,
+    ValueChanged<CurveDef>? onUpdate,
+    String? initialSelectionId,
+    ValueChanged<String>? onApply,
   }) {
-    return showDialog(
+    return showGeneralDialog(
       context: context,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.grey[900],
-        child: CurveManagerDialog(
-          customCurves: customCurves,
-          onCreate: onCreate,
-          onDelete: onDelete,
+      barrierColor: Ds2.scrim,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      transitionDuration: Motion.reveal,
+      transitionBuilder: (context, animation, secondary, child) {
+        final eased = CurvedAnimation(parent: animation, curve: Motion.enter);
+        return FadeTransition(
+          opacity: eased,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.02),
+              end: Offset.zero,
+            ).animate(eased),
+            child: child,
+          ),
+        );
+      },
+      pageBuilder: (context, animation, secondary) => Center(
+        child: Material(
+          color: Colors.transparent,
+          child: CurveManagerDialog(
+            customCurves: customCurves,
+            onCreate: onCreate,
+            onDelete: onDelete,
+            onUpdate: onUpdate,
+            initialSelectionId: initialSelectionId,
+            onApply: onApply,
+          ),
         ),
       ),
     );
   }
 
   @override
+  State<CurveManagerDialog> createState() => _CurveManagerDialogState();
+}
+
+class _CurveManagerDialogState extends State<CurveManagerDialog> {
+  /// Id of the curve being viewed, or null while shaping an unsaved one.
+  String? _selectedId;
+
+  /// The curve in the editor. Held separately from the library so shaping a
+  /// built-in does not mutate it; saving forks a new custom curve instead.
+  late EasingCurve _draft;
+
+  /// Name field for a save, seeded from the curve being forked.
+  late TextEditingController _nameController;
+
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialSelectionId == null
+        ? null
+        : findCurve(widget.initialSelectionId!, extra: widget.customCurves);
+    _selectedId = initial?.id ?? kBuiltInCurves.first.id;
+    _draft = (initial ?? kBuiltInCurves.first).effectiveEasing;
+    _nameController = TextEditingController(text: _suggestedName());
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  List<CurveDef> get _library => [...kBuiltInCurves, ...widget.customCurves];
+
+  bool get _selectedIsCustom =>
+      widget.customCurves.any((curve) => curve.id == _selectedId);
+
+  /// A name that does not collide with an existing curve.
+  String _suggestedName() {
+    final base = _draft is SpringEasing ? 'Spring' : 'Curve';
+    var index = 1;
+    while (_library.any((curve) => curve.name == '$base $index')) {
+      index++;
+    }
+    return '$base $index';
+  }
+
+  void _select(CurveDef curve) {
+    setState(() {
+      _selectedId = curve.id;
+      _draft = curve.effectiveEasing;
+      _dirty = false;
+      _nameController.text = _suggestedName();
+    });
+  }
+
+  void _onDraftChanged(EasingCurve curve) {
+    setState(() {
+      _draft = curve;
+      final selected = _selectedId == null
+          ? null
+          : findCurve(_selectedId!, extra: widget.customCurves);
+      _dirty = selected == null || selected.effectiveEasing != curve;
+    });
+  }
+
+  void _save() {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) return;
+
+    // Editing a saved custom curve updates it in place; shaping a built-in
+    // forks, because a built-in must stay what every other deck expects.
+    if (_selectedIsCustom && widget.onUpdate != null) {
+      final existing =
+          widget.customCurves.firstWhere((curve) => curve.id == _selectedId);
+      widget.onUpdate!(existing.copyWith(name: name, curve: _draft));
+      setState(() => _dirty = false);
+      return;
+    }
+
+    final created = CurveDef.fromEasing(
+      id: 'curve-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+      name: name,
+      curve: _draft,
+    );
+    widget.onCreate(created);
+    setState(() {
+      _selectedId = created.id;
+      _dirty = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 420,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text('Curves',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
+    return Container(
+      width: 900,
+      constraints: const BoxConstraints(maxHeight: 640),
+      decoration: BoxDecoration(
+        color: Ds.bg,
+        borderRadius: BorderRadius.circular(Ds.rLg + 6),
+        border: Border.all(color: Ds.hairline),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x99000000),
+            blurRadius: 40,
+            offset: Offset(0, 16),
           ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                ...kBuiltInCurves.skip(1).map((c) => _tile(c, removable: false)),
-                if (customCurves.isNotEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6, bottom: 2),
-                    child: Text('CUSTOM',
-                        style: TextStyle(fontSize: 10, color: Colors.white38)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Ds.rLg + 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _header(),
+            const Hairline(),
+            Flexible(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _libraryRail(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                      child: EasingCurveEditor(
+                        curve: _draft,
+                        onChanged: _onDraftChanged,
+                      ),
+                    ),
                   ),
-                ...customCurves.map((c) => _tile(c, removable: true)),
+                ],
+              ),
+            ),
+            const Hairline(),
+            _footer(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Easing curves', style: Ds2.sectionTitle),
+                const SizedBox(height: 3),
+                Text(
+                  'Bezier for standard timing, spring for bounce and elastic.',
+                  style: Ds2.rowHint,
+                ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('New curve'),
-              onPressed: () => _create(context),
-            ),
+          GhostIconButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close',
+            onTap: () => Navigator.of(context).maybePop(),
           ),
         ],
       ),
     );
   }
 
-  Widget _tile(CurveDef c, {required bool removable}) => ListTile(
-        dense: true,
-        leading: SizedBox(
-          width: 40,
-          height: 40,
-          child: CustomPaint(painter: _MiniCurvePainter(c)),
-        ),
-        title: Text(c.name, style: const TextStyle(fontSize: 13)),
-        subtitle: Text(
-            '(${c.p1x.toStringAsFixed(2)}, ${c.p1y.toStringAsFixed(2)}) '
-            '(${c.p2x.toStringAsFixed(2)}, ${c.p2y.toStringAsFixed(2)})',
-            style: const TextStyle(fontSize: 10, color: Colors.white38)),
-        trailing: removable
-            ? IconButton(
-                icon: const Icon(Icons.delete_outline, size: 16),
-                onPressed: () => onDelete(c.id),
-              )
-            : null,
-      );
-
-  Future<void> _create(BuildContext context) async {
-    final created = await showDialog<CurveDef>(
-      context: context,
-      builder: (_) => const _CurveCreatorDialog(),
+  Widget _libraryRail() {
+    return Container(
+      width: 210,
+      decoration: const BoxDecoration(
+        color: Ds2.sunken,
+        border: Border(right: BorderSide(color: Ds.hairline)),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+            child: Text('BUILT IN', style: Ds.label),
+          ),
+          for (final curve in kBuiltInCurves)
+            _CurveRow(
+              curve: curve,
+              selected: curve.id == _selectedId,
+              onTap: () => _select(curve),
+            ),
+          if (widget.customCurves.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+              child: Text('THIS DECK', style: Ds.label),
+            ),
+            for (final curve in widget.customCurves)
+              _CurveRow(
+                curve: curve,
+                selected: curve.id == _selectedId,
+                onTap: () => _select(curve),
+                onDelete: () {
+                  widget.onDelete(curve.id);
+                  if (curve.id == _selectedId) {
+                    _select(kBuiltInCurves.first);
+                  }
+                },
+              ),
+          ],
+        ],
+      ),
     );
-    if (created != null) onCreate(created);
+  }
+
+  Widget _footer() {
+    final canApply = widget.onApply != null && _selectedId != null && !_dirty;
+
+    return Container(
+      color: Ds2.sunken,
+      padding: const EdgeInsets.fromLTRB(20, 12, 16, 14),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 190,
+            child: LineInput(
+              initial: _nameController.text,
+              controller: _nameController,
+              hint: 'Curve name',
+              onSubmit: (_) => _save(),
+            ),
+          ),
+          const SizedBox(width: 10),
+          FlatActionButton(
+            label: _selectedIsCustom && !_dirty
+                ? 'Saved'
+                : _selectedIsCustom
+                    ? 'Update'
+                    : 'Save as new',
+            icon: Icons.bookmark_outline_rounded,
+            expanded: false,
+            onTap: _dirty || !_selectedIsCustom ? _save : null,
+          ),
+          const Spacer(),
+          if (_dirty)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Text('Unsaved changes', style: Ds2.rowHint),
+            ),
+          if (widget.onApply != null)
+            PrimaryButton(
+              label: 'Apply',
+              icon: Icons.check_rounded,
+              onTap: canApply
+                  ? () {
+                      widget.onApply!(_selectedId!);
+                      Navigator.of(context).maybePop();
+                    }
+                  : null,
+            ),
+        ],
+      ),
+    );
   }
 }
 
-class _CurveCreatorDialog extends StatefulWidget {
-  const _CurveCreatorDialog();
+class _CurveRow extends StatelessWidget {
+  const _CurveRow({
+    required this.curve,
+    required this.selected,
+    required this.onTap,
+    this.onDelete,
+  });
 
-  @override
-  State<_CurveCreatorDialog> createState() => _CurveCreatorDialogState();
-}
-
-class _CurveCreatorDialogState extends State<_CurveCreatorDialog> {
-  final _name = TextEditingController(text: 'My curve');
-  CurveDef current = const CurveDef(
-      id: '', name: '', p1x: 0.3, p1y: 1.3, p2x: 0.5, p2y: 1);
+  final CurveDef curve;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: Colors.grey[900],
-      title: const Text('New curve', style: TextStyle(fontSize: 15)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          BezierCurveEditor(
-            initial: current,
-            // The editor owns its drag state; without this callback the
-            // dialog saved whatever the defaults were, never the shape
-            // the user actually drew.
-            onChanged: (c) => setState(() => current = c),
-          ),
-          TextField(
-            controller: _name,
-            style: const TextStyle(fontSize: 13),
-            decoration: const InputDecoration(labelText: 'Name'),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: StatefulSurface(
+        onTap: onTap,
+        selected: selected,
+        semanticLabel: curve.name,
+        borderRadius: BorderRadius.circular(Ds.rMd + 1),
+        padding: const EdgeInsets.fromLTRB(6, 5, 4, 5),
+        child: Row(
+          children: [
+            CurveThumbnail(
+              curve: curve.effectiveEasing,
+              size: 24,
+              selected: selected,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                curve.name,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: Ds.family,
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? Ds.textPrimary : Ds.textSecondary,
+                ),
+              ),
+            ),
+            if (curve.isSpring)
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: Tooltip(
+                  message: 'Spring',
+                  child: Icon(
+                    Icons.waves_rounded,
+                    size: 12,
+                    color: Ds.textTertiary,
+                  ),
+                ),
+              ),
+            if (onDelete != null)
+              GhostIconButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Delete ${curve.name}',
+                size: 22,
+                iconSize: 13,
+                danger: true,
+                onTap: onDelete,
+              ),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final id = 'curve-${DateTime.now().microsecondsSinceEpoch}';
-            Navigator.of(context).pop(CurveDef(
-              id: id,
-              name: _name.text.trim().isEmpty ? id : _name.text.trim(),
-              p1x: current.p1x,
-              p1y: current.p1y,
-              p2x: current.p2x,
-              p2y: current.p2y,
-            ));
-          },
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
-}
-
-class _MiniCurvePainter extends CustomPainter {
-  final CurveDef c;
-  _MiniCurvePainter(this.c);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    Offset pt(double x, double y) => Offset(x * s, (1 - y) * s);
-    final path = Path()..moveTo(pt(0, 0).dx, pt(0, 0).dy);
-    path.cubicTo(pt(c.p1x, c.p1y).dx, pt(c.p1x, c.p1y).dy,
-        pt(c.p2x, c.p2y).dx, pt(c.p2x, c.p2y).dy, pt(1, 1).dx, pt(1, 1).dy);
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = Colors.blueAccent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
-  }
-
-  @override
-  bool shouldRepaint(_MiniCurvePainter old) => old.c != c;
 }

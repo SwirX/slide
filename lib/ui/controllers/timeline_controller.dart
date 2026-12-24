@@ -60,6 +60,81 @@ class TimelineController extends ChangeNotifier {
   bool get hasKfClipboard => _kfClipboard.isNotEmpty;
   int get kfSelectionCount => selectedKfIds.length;
 
+  /// True when a single frame is addressable, which is what the curve editor
+  /// needs to seed and apply an easing.
+  bool get hasKeyframeSelection =>
+      selectedAnimId != null &&
+      selectedProperty != null &&
+      selectedKfIndex != null;
+
+  /// Easing id on the selected keyframe, for seeding the curve editor.
+  String? get selectedKeyframeEasingId => selectedKeyframe?.easingId;
+
+  /// The selected keyframe, or null when the selection is empty or stale.
+  ///
+  /// Resolved on read rather than cached: a keyframe can be deleted or
+  /// reordered by an undo while the selection still points at its index.
+  Keyframe? get selectedKeyframe {
+    if (!hasKeyframeSelection) return null;
+    final slide = slideOf();
+    if (slide == null) return null;
+    final animIndex =
+        slide.animations.indexWhere((a) => a.id == selectedAnimId);
+    if (animIndex == -1) return null;
+    final track = trackOf(slide.animations[animIndex], selectedProperty!);
+    if (track == null) return null;
+    final index = selectedKfIndex!;
+    if (index < 0 || index >= track.keyframes.length) return null;
+    return track.keyframes[index];
+  }
+
+  /// Applies [easingId] to every selected keyframe.
+  ///
+  /// Operates on the whole multi-selection rather than only the most recent
+  /// frame, because selecting several frames and setting one curve is the point
+  /// of the multi-selection.
+  void applyEasingToSelection(String easingId) {
+    final slide = slideOf();
+    if (slide == null) return;
+
+    if (selectedKfIds.isEmpty) {
+      if (!hasKeyframeSelection) return;
+      setKeyframeEasing(
+        selectedAnimId!,
+        selectedProperty!,
+        selectedKfIndex!,
+        easingId,
+      );
+      return;
+    }
+
+    // Collected before mutating: patching a track rebuilds its keyframe list,
+    // which would invalidate indices gathered lazily.
+    final targets = <({String animId, String property, int index})>[];
+    for (final animation in slide.animations) {
+      for (final track in animation.tracks) {
+        for (var index = 0; index < track.keyframes.length; index++) {
+          if (selectedKfIds.contains(track.keyframes[index].id)) {
+            targets.add((
+              animId: animation.id,
+              property: track.property,
+              index: index,
+            ));
+          }
+        }
+      }
+    }
+
+    for (final target in targets) {
+      setKeyframeEasing(
+        target.animId,
+        target.property,
+        target.index,
+        easingId,
+      );
+    }
+  }
+
   TimelineController({
     required this.slideOf,
     required this.mutate,
