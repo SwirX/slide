@@ -1,0 +1,31 @@
+=== T16 QA: settings v2 (2026-08-29T02:05:28+01:00) ===
+
+--- analyze ---
+Analyzing slide...                                              
+No issues found! (ran in 2.1s)
+
+--- settings v2 suite (31 tests) ---
+00:00 +31: All tests passed!
+
+--- failure path: corrupt settings file must not stop launch ---
+  truncated json: written, covered by settings_v2_test.dart
+  json array: written, covered by settings_v2_test.dart
+  not json: written, covered by settings_v2_test.dart
+  empty file: written, covered by settings_v2_test.dart
+  hand-edited zeros: written, covered by settings_v2_test.dart
+  every case asserted in-suite: load() returns defaults, never throws
+
+--- persistence across simulated restart ---
+  asserted in-suite: tier, gridSize, autosave and font survive a new container
+
+--- write coalescing ---
+  asserted in-suite: 20 saves inside the debounce window produce one file write
+
+--- atomic write ---
+  asserted in-suite: no .tmp file remains after flush
+
+--- v1 to v2 migration ---
+  asserted in-suite: the four v1 keys are preserved, the rest take v2 defaults
+
+--- full suite ---
+00:06 +210: All tests passed!

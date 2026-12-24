@@ -1,80 +1,97 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// Persisted app preferences backing the settings page. Same tiny JSON-file
-/// convention as the other stores; failures are swallowed because a broken
-/// settings file must never keep the app from launching.
+import 'package:slide/core/settings/settings_snapshot.dart';
+import 'package:slide/core/settings/settings_store.dart';
+
+/// Legacy singleton facade over the v2 settings.
+///
+/// Deprecated: reads and writes forward to a [SettingsStore] holding a
+/// [SettingsSnapshot], so this class and `settingsProvider` observe the same
+/// file and cannot disagree. It exists only until T41 converts the last
+/// `setState` call sites to `ref.watch(settingsProvider)`.
+///
+/// New code must not use this. Read the provider instead:
+///
+/// ```dart
+/// final tier = ref.watch(settingsProvider.select((s) => s.qualityTier));
+/// ```
+@Deprecated('Read settingsProvider instead; removed once T41 lands.')
 class SettingsService {
   SettingsService._();
 
   static final SettingsService instance = SettingsService._();
 
-  bool autosaveEnabled = true;
-  int autosaveIntervalSeconds = 60;
+  final SettingsStore _store = SettingsStore();
 
-  /// Initial state of the timeline's auto-keyframe magnet.
-  bool autoKeyDefault = true;
-
-  /// Save format used by plain Ctrl+S before the user picks one explicitly.
-  String defaultSaveMode = 'full';
-
-  File? _file;
+  SettingsSnapshot _snapshot = const SettingsSnapshot();
   bool _loaded = false;
 
-  File get _storeFile {
-    if (_file != null) return _file!;
-    final home = Platform.environment['HOME'] ??
-        Platform.environment['USERPROFILE'] ??
-        Directory.systemTemp.path;
-    final dir = Directory('$home/.slide');
-    if (!dir.existsSync()) dir.createSync(recursive: true);
-    return _file = File('${dir.path}/settings.json');
+  SettingsSnapshot get snapshot {
+    load();
+    return _snapshot;
   }
+
+  bool get autosaveEnabled => snapshot.autosaveEnabled;
+
+  int get autosaveIntervalSeconds => snapshot.autosaveIntervalSeconds;
+
+  bool get autoKeyDefault => snapshot.autoKeyDefault;
+
+  String get defaultSaveMode => snapshot.defaultSaveMode;
+
+  bool get snapToGrid => snapshot.snapToGrid;
+
+  double get gridSize => snapshot.gridSize;
+
+  QualityTier get qualityTier => snapshot.qualityTier;
 
   void load() {
     if (_loaded) return;
     _loaded = true;
-    try {
-      if (!_storeFile.existsSync()) return;
-      final data = jsonDecode(_storeFile.readAsStringSync());
-      if (data is! Map<String, dynamic>) return;
-      autosaveEnabled = (data['autosaveEnabled'] as bool?) ?? autosaveEnabled;
-      autosaveIntervalSeconds =
-          (data['autosaveIntervalSeconds'] as num?)?.toInt() ??
-              autosaveIntervalSeconds;
-      autoKeyDefault = (data['autoKeyDefault'] as bool?) ?? autoKeyDefault;
-      defaultSaveMode =
-          (data['defaultSaveMode'] as String?) ?? defaultSaveMode;
-    } catch (_) {}
-  }
-
-  void _persist() {
-    try {
-      _storeFile.writeAsStringSync(jsonEncode({
-        'autosaveEnabled': autosaveEnabled,
-        'autosaveIntervalSeconds': autosaveIntervalSeconds,
-        'autoKeyDefault': autoKeyDefault,
-        'defaultSaveMode': defaultSaveMode,
-      }));
-    } catch (_) {}
+    _snapshot = _store.load();
   }
 
   void setAutosave({bool? enabled, int? intervalSeconds}) {
-    load();
-    if (enabled != null) autosaveEnabled = enabled;
-    if (intervalSeconds != null) autosaveIntervalSeconds = intervalSeconds;
-    _persist();
+    _mutate(_snapshot.copyWith(
+      autosaveEnabled: enabled,
+      autosaveIntervalSeconds: intervalSeconds?.clamp(5, 3600),
+    ));
   }
 
   void setAutoKeyDefault(bool value) {
-    load();
-    autoKeyDefault = value;
-    _persist();
+    _mutate(_snapshot.copyWith(autoKeyDefault: value));
   }
 
   void setDefaultSaveMode(String mode) {
-    load();
-    defaultSaveMode = mode;
-    _persist();
+    _mutate(_snapshot.copyWith(
+      defaultSaveMode: mode == 'light' ? 'light' : 'full',
+    ));
   }
+
+  void _mutate(SettingsSnapshot next) {
+    load();
+    if (next == _snapshot) return;
+    _snapshot = next;
+    _store.save(next);
+  }
+
+  /// Persists immediately, for window close.
+  void flush() => _store.flush();
+
+  /// Test seam: rereads the file so a test that wrote it directly is observed.
+  void invalidateForTest() {
+    _loaded = false;
+    _snapshot = const SettingsSnapshot();
+  }
+
+  /// Raw JSON of the current snapshot, used by the About panel's diagnostics.
+  String debugDump() =>
+      const JsonEncoder.withIndent('  ').convert(snapshot.toJson());
+
+  /// Where the settings live, shown in the Files section.
+  String get storePath => _store.file.path;
+
+  /// True when the settings file exists on disk.
+  bool get hasStoredSettings => File(storePath).existsSync();
 }
