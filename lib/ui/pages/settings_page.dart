@@ -98,20 +98,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppTitleBar(
-                title: '${AppIdentity.name} — Settings',
-                trailing: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FlatActionButton(
-                      label: 'Done',
-                      icon: Icons.check_rounded,
-                      expanded: false,
-                      onTap: () => Navigator.of(context).maybePop(),
-                    ),
-                  ),
-                ],
-              ),
+              AppTitleBar(title: '${AppIdentity.name} — Settings'),
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,9 +141,47 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ],
                 ),
               ),
+              // Confirmation lives at the bottom, where a dialog's actions
+              // belong. In the title bar it read as window chrome, and the eye
+              // does not look there to finish a task.
+              const _SettingsFooter(),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Footer action bar.
+///
+/// Settings apply immediately, so the button dismisses rather than commits; the
+/// copy says so instead of implying a save step that does not exist.
+class _SettingsFooter extends StatelessWidget {
+  const _SettingsFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(Ds2.gutter, 10, Ds2.gutter, 12),
+      decoration: const BoxDecoration(
+        color: Ds2.sunken,
+        border: Border(top: BorderSide(color: Ds.hairline)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle_outline_rounded,
+              size: 13, color: Ds2.positive),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text('Changes apply immediately', style: Ds2.rowHint),
+          ),
+          PrimaryButton(
+            label: 'Done',
+            icon: Icons.check_rounded,
+            onTap: () => Navigator.of(context).maybePop(),
+          ),
+        ],
       ),
     );
   }

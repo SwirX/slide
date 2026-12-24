@@ -15,6 +15,7 @@ import 'package:slide/ui/components/dashed_rect.dart';
 import 'package:slide/ui/components/element_content_view.dart';
 import 'package:slide/ui/painters/pen_painter.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
+import 'package:slide/ui/theme/design.dart';
 import 'package:slide/ui/utils/text_style_resolver.dart';
 
 class ElementWidget extends StatefulWidget {
@@ -23,12 +24,20 @@ class ElementWidget extends StatefulWidget {
   final VoidCallback onSelect;
   final ValueChanged<Element> onUpdate;
 
+  /// Whether selection chrome paints.
+  ///
+  /// Separate from [isSelected] so a thumbnail capture can hide handles for one
+  /// frame without disturbing the selection model. Clearing the selection to
+  /// take a screenshot caused a visible flicker and two full-page rebuilds.
+  final bool showChrome;
+
   const ElementWidget({
     super.key,
     required this.element,
     required this.isSelected,
     required this.onSelect,
     required this.onUpdate,
+    this.showChrome = true,
   });
 
   @override
@@ -48,6 +57,10 @@ class _ElementWidgetState extends State<ElementWidget> {
   Offset? _rotationCenter;
   double _startRotationAngle = 0;
   bool pressed = false;
+
+  /// Chrome paints only when the element is selected and chrome is not
+  /// suppressed for a capture.
+  bool get _chromeVisible => widget.isSelected && widget.showChrome;
 
   // Resize modifiers, read live so they can be pressed mid-drag.
   //   Shift = keep the current aspect ratio (corner drags)
@@ -346,8 +359,8 @@ class _ElementWidgetState extends State<ElementWidget> {
                         : SystemMouseCursors.grab,
                     child: Container(
                       decoration: BoxDecoration(
-                        border: widget.isSelected
-                            ? Border.all(color: Colors.blueAccent, width: 2.0)
+                        border: _chromeVisible
+                            ? Border.all(color: Ds.accent, width: 1.5)
                             : Border.all(color: Colors.transparent),
                         borderRadius:
                             BorderRadius.circular(_boundingClipRadius()),
@@ -364,7 +377,7 @@ class _ElementWidgetState extends State<ElementWidget> {
                 ),
               ),
 
-              if (widget.isSelected) ...[
+              if (_chromeVisible) ...[
                 // Draggable anchor crosshair: sets the rotation pivot.
                 Positioned(
                   left: anchorLeft - 11,

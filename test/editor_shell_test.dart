@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:slide/document/models/deck_manifest.dart';
@@ -53,9 +54,11 @@ void main() {
     // only progresses while the binding allows real async work.
     await tester.runAsync(() async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(fontFamily: Ds.family),
-          home: page,
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData(fontFamily: Ds.family),
+            home: page,
+          ),
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 150));
