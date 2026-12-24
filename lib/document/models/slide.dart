@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:slide/document/models/deck/placeholder_type.dart';
+import 'package:slide/document/models/deck/transition_field.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/element_animation.dart';
 
@@ -25,6 +27,14 @@ class Slide {
   /// id it should morph toward on the NEXT slide.
   final Map<String, String> morphLinks;
 
+  /// Outgoing transition. [morphTransition] still wins when set, so no existing
+  /// deck changes behaviour.
+  TransitionField transition;
+
+  /// Element id to the placeholder slot it filled on import, so export can
+  /// re-emit `p:ph` and layout-aware editing knows which box is the title.
+  final Map<String, PlaceholderType> placeholderMap;
+
   Slide({
     required this.id,
     required this.title,
@@ -36,8 +46,32 @@ class Slide {
     this.morphTransition = false,
     this.morphDurationMs = 450,
     Map<String, String>? morphLinks,
+    this.transition = const TransitionField(),
+    Map<String, PlaceholderType>? placeholderMap,
   })  : animations = animations ?? [],
-        morphLinks = morphLinks ?? {};
+        morphLinks = morphLinks ?? {},
+        placeholderMap = placeholderMap ?? {};
+
+  /// Transition actually played, resolving the legacy morph flag's precedence.
+  TransitionField get effectiveTransition => morphTransition
+      ? TransitionField(
+          type: TransitionType.morph,
+          durationMs: morphDurationMs,
+        )
+      : transition;
+
+  PlaceholderType? placeholderFor(String elementId) =>
+      placeholderMap[elementId];
+
+  Element? elementForPlaceholder(PlaceholderType type) {
+    for (final entry in placeholderMap.entries) {
+      if (entry.value != type) continue;
+      for (final element in elements) {
+        if (element.id == entry.key) return element;
+      }
+    }
+    return null;
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -50,10 +84,17 @@ class Slide {
       'morphTransition': morphTransition,
       'morphDurationMs': morphDurationMs,
       'morphLinks': morphLinks,
+      if (!transition.isNone) 'transition': transition.toJson(),
+      if (placeholderMap.isNotEmpty)
+        'phMap': {
+          for (final entry in placeholderMap.entries)
+            entry.key: entry.value.name,
+        },
     };
   }
 
   factory Slide.fromJson(Map<String, dynamic> json) {
+    final rawPlaceholders = json['phMap'];
     return Slide(
       id: json['id'],
       title: json['title'],
@@ -71,6 +112,18 @@ class Slide {
       elements: (json['elements'] as List)
           .map((elementJson) => Element.fromJson(elementJson))
           .toList(),
+      transition: json['transition'] is Map
+          ? TransitionField.fromJson(
+              Map<String, dynamic>.from(json['transition'] as Map))
+          : const TransitionField(),
+      placeholderMap: rawPlaceholders is Map
+          ? {
+              for (final entry in rawPlaceholders.entries)
+                if (PlaceholderType.fromName(entry.value?.toString()) != null)
+                  entry.key.toString():
+                      PlaceholderType.fromName(entry.value.toString())!,
+            }
+          : null,
     );
   }
 
@@ -82,6 +135,7 @@ class Slide {
 
   void removeElement(String elementId) {
     elements.removeWhere((element) => element.id == elementId);
+    placeholderMap.remove(elementId);
   }
 
   void updateElement(Element newElement) {

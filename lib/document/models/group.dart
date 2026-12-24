@@ -17,6 +17,10 @@ class GroupElement extends Element {
     super.name,
     super.anchorX = 0.5,
     super.anchorY = 0.5,
+    super.hyperlink,
+    super.effect,
+    super.fillOverride,
+    super.geometry,
   }) : super(type: ElementType.group);
 
   @override
@@ -35,6 +39,7 @@ class GroupElement extends Element {
       'name': name,
       'anchorX': anchorX,
       'anchorY': anchorY,
+      ...v2FieldsToJson(),
     };
   }
 
@@ -50,6 +55,7 @@ class GroupElement extends Element {
     double? anchorX,
     double? anchorY,
     String? name,
+    String? hyperlink,
   }) {
     return GroupElement(
       id: id,
@@ -64,16 +70,21 @@ class GroupElement extends Element {
       anchorX: anchorX ?? this.anchorX,
       anchorY: anchorY ?? this.anchorY,
       name: name ?? this.name,
+      hyperlink: hyperlink ?? this.hyperlink,
+      effect: effect,
+      fillOverride: fillOverride,
+      geometry: geometry,
     );
   }
 
   factory GroupElement.fromJson(Map<String, dynamic> json) {
+    final v2 = Element.readV2Fields(json);
     return GroupElement(
       id: json['id'],
       elements: (json['elements'] as List<dynamic>)
           .map((e) => Element.fromJson(e as Map<String, dynamic>))
           .toList(),
-      boundingBox: List<double>.from(json['boundingBox'] ?? [50, 50, 200, 50]),
+      boundingBox: Element.readBoundingBox(json['boundingBox']),
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0.0,
       opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
@@ -83,6 +94,10 @@ class GroupElement extends Element {
       anchorX: (json['anchorX'] as num?)?.toDouble() ?? 0.5,
       anchorY: (json['anchorY'] as num?)?.toDouble() ?? 0.5,
       name: json['name'] as String?,
+      hyperlink: v2.hyperlink,
+      effect: v2.effect,
+      fillOverride: v2.fillOverride,
+      geometry: v2.geometry,
     );
   }
 

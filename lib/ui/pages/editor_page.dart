@@ -1941,7 +1941,7 @@ class _EditorPageState extends State<EditorPage>
   Element? _newElementForDrag(Offset start, Offset current) {
     switch (_activeTool) {
       case CanvasTool.text:
-        return TextElement(
+        return TextElement.plain(
           id: UniqueKey().toString(),
           text: '',
           fillColorHex: _defaultInkColor(),
@@ -2960,7 +2960,7 @@ class _EditorPageState extends State<EditorPage>
     final element = _singleSelection;
     return InspectorPanel(
       slide: _currentSlide,
-      selectedElement: element ?? TextElement(id: '', text: ''),
+      selectedElement: element ?? TextElement.plain(id: '', text: ''),
       selectionCount: _selectedElementIds.length,
       selectedLabel: _selectedElementLabel(),
       customCurves: _presentation?.customCurves ?? const [],

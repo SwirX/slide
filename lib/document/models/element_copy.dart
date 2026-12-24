@@ -30,7 +30,7 @@ extension ElementCopyExtension on Element {
     final double nextRotation = rotation ?? self.rotation;
 
     if (self is TextElement) {
-      return TextElement(
+      return TextElement.plain(
         id: nextId,
         text: self.text,
         fontSize: self.fontSize,

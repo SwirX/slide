@@ -413,7 +413,7 @@ class PdfSegmentationService {
 
     for (final t in seg.texts) {
       final fontSize = (t.h * 1.15).clamp(9.0, 200.0);
-      elements.add(TextElement(
+      elements.add(TextElement.plain(
         id: 'pdftxt_${pageIndex}_${elements.length}',
         text: t.text,
         fontSize: fontSize.round(),

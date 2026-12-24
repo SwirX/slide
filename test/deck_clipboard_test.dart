@@ -17,7 +17,7 @@ void main() {
     test('round-trips elements with animations', () {
       final payload = DeckClipboardPayload.elements(
         [
-          TextElement(id: 'a', text: 'hi'),
+          TextElement.plain(id: 'a', text: 'hi'),
           GroupElement(
             id: 'g',
             elements: [ShapeElement(id: 'c', shapeType: 'circle')],
@@ -64,8 +64,8 @@ void main() {
       final group = GroupElement(
         id: 'g1',
         elements: [
-          TextElement(id: 't1', text: 'a'),
-          TextElement(id: 't2', text: 'b'),
+          TextElement.plain(id: 't1', text: 'a'),
+          TextElement.plain(id: 't2', text: 'b'),
         ],
       );
       final anim = ElementAnimation(id: 'x1', targetElementId: 't1');
@@ -85,7 +85,7 @@ void main() {
     test('pastes are offset from the source box', () {
       final (elements, _, _) = DeckClipboard.instantiateElements(
         DeckClipboardPayload.elements([
-          TextElement(id: 'a', text: '', boundingBox: [100, 100, 50, 50]),
+          TextElement.plain(id: 'a', text: '', boundingBox: [100, 100, 50, 50]),
         ], []),
       );
       expect(elements.first.boundingBox[0], closeTo(124, 0.01));
@@ -97,7 +97,7 @@ void main() {
       final slide = Slide(
         id: 's1',
         title: 'T',
-        elements: [TextElement(id: 'e1', text: 'x')],
+        elements: [TextElement.plain(id: 'e1', text: 'x')],
         morphLinks: {'e1': 'e1'},
       );
       final slides = DeckClipboard.instantiateSlides(

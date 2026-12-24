@@ -3,10 +3,13 @@ import 'package:flutter/material.dart' hide Element;
 
 import 'package:slide/core/constants/enums.dart';
 import 'package:slide/core/utils/hex_color.dart';
+import 'package:slide/document/models/chart/chart_element.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/slide.dart';
+import 'package:slide/document/models/smartart/smart_art_element.dart';
+import 'package:slide/document/models/table/table_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/theme/design.dart';
 
@@ -345,6 +348,13 @@ String autoLabel(Element e) {
     case ElementType.shape:
       final shape = e as ShapeElement;
       return shape.shapeType[0].toUpperCase() + shape.shapeType.substring(1);
+    case ElementType.table:
+      final table = e as TableElement;
+      return 'Table ${table.rowCount}x${table.columnCount}';
+    case ElementType.chart:
+      return '${(e as ChartElement).chartType.label} chart';
+    case ElementType.smartArt:
+      return '${(e as SmartArtElement).layoutId.label} diagram';
   }
 }
 
@@ -377,6 +387,12 @@ IconData iconFor(Element e) {
         default:
           return Icons.crop_square_rounded;
       }
+    case ElementType.table:
+      return Icons.table_chart_outlined;
+    case ElementType.chart:
+      return Icons.bar_chart_rounded;
+    case ElementType.smartArt:
+      return Icons.account_tree_outlined;
   }
 }
 

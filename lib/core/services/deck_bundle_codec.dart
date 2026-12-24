@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter/services.dart' show ByteData, FontLoader, rootBundle;
 import 'package:slide/document/models/deck_asset.dart';
 import 'package:slide/document/models/deck_manifest.dart';
+import 'package:slide/document/models/deck_migration.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/group.dart';
@@ -32,11 +33,18 @@ class DeckLoadResult {
   final DeckSaveMode saveMode;
   final DateTime savedAt;
 
+  /// Set when the bundle was written by an older format and upgraded on read,
+  /// so the UI can tell the user before an overwrite.
+  final String? migratedFrom;
+
   const DeckLoadResult({
     required this.presentation,
     required this.saveMode,
     required this.savedAt,
+    this.migratedFrom,
   });
+
+  bool get wasMigrated => migratedFrom != null;
 }
 
 /// Reads and writes portable .sldeck archives.
@@ -122,7 +130,16 @@ class DeckBundleCodec {
     } catch (_) {
       throw const DeckLoadException('The deck manifest is corrupted');
     }
-    final manifest = DeckManifest.fromJson(manifestJson);
+    final DeckManifest rawManifest;
+    try {
+      rawManifest = DeckManifest.fromJson(manifestJson);
+    } on DeckFormatVersionException catch (error) {
+      throw DeckLoadException(error.toString());
+    }
+    // sldeck-1 bundles are upgraded before the model sees them, so the model
+    // layer only ever parses v2-shaped JSON.
+    final manifest = DeckMigration.migrate(rawManifest);
+
     if (manifest.presentationJson.isEmpty ||
         !manifest.presentationJson.containsKey('slides')) {
       throw const DeckLoadException('The deck manifest has no slides');
@@ -147,6 +164,7 @@ class DeckBundleCodec {
       presentation: presentation,
       saveMode: manifest.saveMode,
       savedAt: manifest.savedAt,
+      migratedFrom: manifest.migratedFrom,
     );
   }
 

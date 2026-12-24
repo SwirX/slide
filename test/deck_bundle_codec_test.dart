@@ -31,7 +31,7 @@ void main() {
       id: 'slide_1',
       title: 'Slide 1',
       elements: [
-        TextElement(id: 'text_1', text: 'Hello'),
+        TextElement.plain(id: 'text_1', text: 'Hello'),
         ImageElement(id: 'img_1', imageUrl: imagePath, imageSource: ImageSource.file),
       ],
       thumbnailBytes: Uint8List.fromList([9, 8, 7]),

@@ -1,0 +1,17 @@
+=== T6-T13 QA: model v2 (2026-08-29T01:42:31+01:00) ===
+
+--- flutter analyze ---
+Analyzing slide...                                              
+No issues found! (ran in 2.3s)
+
+--- model v2 unit suite ---
+00:00 +69: All tests passed!
+
+--- sldeck-1 to sldeck-2 migration suite ---
+00:00 +19: All tests passed!
+
+--- legacy suites unchanged ---
+00:13 +10: All tests passed!
+
+--- full suite ---
+00:19 +170: All tests passed!
