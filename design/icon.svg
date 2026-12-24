@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Slide">
+  <title>Slide</title>
+  <!--
+    Minimal flat glyph on a 24x24 grid: a slide rectangle with a folded
+    top-right corner, and a cursor arrow breaking the bottom-right edge.
+
+    Constraints this shape is built to:
+      - Single accent fill, no gradients, so it reads on any backdrop.
+      - Every edge lands on a whole or half grid unit, so downscaling to 16px
+        does not blur the fold or the arrow notch.
+      - The arrow is knocked out of the rectangle rather than drawn on top,
+        which keeps the mark legible when it is rendered as a monochrome mask
+        (Android adaptive foreground, maskable web icon).
+  -->
+  <path fill="currentColor" d="M3.5 4.5a1 1 0 0 1 1-1h10.25L20.5 9.25V13h-2V10.5h-4.25a1 1 0 0 1-1-1V5.5H5.5v13h6.75v2H4.5a1 1 0 0 1-1-1z"/>
+  <path fill="currentColor" d="M15.25 5.16 18.84 8.5h-3.59z"/>
+  <path fill="currentColor" d="M14.5 14.5v7.34l1.86-1.86h2.72z"/>
+</svg>

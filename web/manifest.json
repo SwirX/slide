@@ -1,12 +1,12 @@
 {
-    "name": "slide",
-    "short_name": "slide",
+    "name": "Slide",
+    "short_name": "Slide",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#111318",
+    "theme_color": "#111318",
+    "description": "A presentation editor with keyframe animations, morph transitions and a portable .sldeck format.",
+    "orientation": "landscape-primary",
     "prefer_related_applications": false,
     "icons": [
         {
