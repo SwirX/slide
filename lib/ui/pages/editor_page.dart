@@ -27,6 +27,7 @@ import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/document/models/animation_presets.dart';
 import 'package:slide/document/models/deck_manifest.dart';
+import 'package:slide/document/templates/deck_template.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
@@ -67,10 +68,14 @@ import 'package:slide/ui/theme/design.dart';
 import 'package:window_manager/window_manager.dart';
 
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key, this.initialPath});
+  const EditorPage({super.key, this.initialPath, this.initialTemplateId});
 
   /// Deck to open on launch; null starts a fresh untitled presentation.
   final String? initialPath;
+
+  /// Template to seed a new deck with when [initialPath] is null. Null falls
+  /// back to a single blank slide.
+  final String? initialTemplateId;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -197,7 +202,7 @@ class _EditorPageState extends State<EditorPage>
     if (widget.initialPath != null) {
       _openFromDisk();
     } else {
-      _startFreshPresentation();
+      _startFreshPresentation(useInitialTemplate: true);
     }
   }
 
@@ -1127,15 +1132,26 @@ class _EditorPageState extends State<EditorPage>
   }
 
   /// Starts an untitled deck from scratch (also used by File > New).
-  void _startFreshPresentation() {
+  /// Starts a clean untitled deck.
+  ///
+  /// [useInitialTemplate] is true only on first launch, so File > New and PDF
+  /// import get a blank slide rather than re-seeding the launch template.
+  void _startFreshPresentation({bool useInitialTemplate = false}) {
+    // A template seeds the first deck when the home screen picked one; the
+    // fallback is a single blank slide.
+    final template = (useInitialTemplate && widget.initialTemplateId != null)
+        ? DeckTemplate.byId(widget.initialTemplateId!)
+        : null;
+
     setState(() {
-      _presentation = Presentation(
-        id: 'presentation_${DateTime.now().millisecondsSinceEpoch}',
-        title: 'Untitled presentation',
-        slides: [
-          Slide(id: UniqueKey().toString(), title: 'Slide 1', elements: []),
-        ],
-      );
+      _presentation = template?.build() ??
+          Presentation(
+            id: 'presentation_${DateTime.now().millisecondsSinceEpoch}',
+            title: 'Untitled presentation',
+            slides: [
+              Slide(id: UniqueKey().toString(), title: 'Slide 1', elements: []),
+            ],
+          );
       _currentSlide = _presentation!.slides.first;
       _selectedElementIds.clear();
       _isUntitledDeck = true;
