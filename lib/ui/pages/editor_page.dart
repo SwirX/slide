@@ -42,6 +42,7 @@ import 'package:slide/ui/components/element_widget.dart';import 'package:slide/u
 import 'package:slide/ui/components/app_title_bar.dart';
 import 'package:slide/core/services/settings_service.dart';
 import 'package:slide/ui/components/left_sidebar.dart';
+import 'package:slide/ui/components/sidebar/sidebar_data.dart';
 import 'package:slide/ui/components/right_inspector/animate_tab.dart'
     show AnimateCallbacks;
 import 'package:slide/ui/components/right_inspector/design_tab.dart'
@@ -2961,7 +2962,10 @@ class _EditorPageState extends State<EditorPage>
                   child: _isLeftOpen
                       ? LeftSidebar(data: _leftData(), onCollapse: _collapseLeft)
                       : LeftSidebarRail(
-                          onExpand: () => setState(() => _isLeftOpen = true)),
+                          onExpand: () => setState(() => _isLeftOpen = true),
+                          slideCount: _presentation?.slides.length ?? 0,
+                          layerCount: _currentSlide?.elements.length ?? 0,
+                        ),
                 ),
               ),
             ),
@@ -3112,9 +3116,9 @@ class _EditorPageState extends State<EditorPage>
     );
   }
 
-  PresentationData _leftData() {
+  SidebarData _leftData() {
     final slide = _currentSlide;
-    return PresentationData(
+    return SidebarData(
       slides: _presentation?.slides ?? const [],
       currentSlide: slide,
       currentSlideIndex: slide == null
