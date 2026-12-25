@@ -764,10 +764,11 @@ class StrokeSection extends StatelessWidget {
           children: [
             SizedBox(
               width: 58,
-              child: Row(
-                children: [
-                  Text('STROKE', style: Ds.tiny),
-                ],
+              child: Text(
+                'STROKE',
+                style: Ds.tiny,
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
               ),
             ),
             Expanded(

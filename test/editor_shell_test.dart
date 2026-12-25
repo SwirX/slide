@@ -89,11 +89,10 @@ void main() {
     await tester.tap(find.text('Fade In'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-    // Open the keyframe timeline from the toolbar.
-    final timelineToggle = find.byIcon(Icons.animation_rounded);
-    expect(timelineToggle, findsOneWidget);
-    await tester.tap(timelineToggle);
+    // Selecting the Animate tab opens the keyframe timeline as one workflow,
+    // so the panel is already present without a separate toolbar toggle.
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.byType(TimelinePanel), findsOneWidget);
 
     // A clip row appears for the animated element.
     expect(find.text('Hello'), findsWidgets); // canvas + clip label
@@ -129,16 +128,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 220));
     }
 
-    // Collapse both sidebars and restore them.
-    await tester.tap(find.byIcon(Icons.keyboard_double_arrow_up_rounded));
+    // Collapse the inspector and reopen it from its rail.
+    await tester.tap(find.byTooltip('Collapse panel').last);
     await tester.pump(const Duration(milliseconds: 250));
-    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.tap(find.byTooltip('Expand panel').last);
     await tester.pump(const Duration(milliseconds: 250));
-    await tester.tap(find.byIcon(Icons.keyboard_double_arrow_left_rounded)
-        .first);
+
+    // Collapse the left sidebar and reopen it from its rail.
+    await tester.tap(find.byTooltip('Collapse panel').first);
     await tester.pump(const Duration(milliseconds: 250));
-    await tester
-        .tap(find.byIcon(Icons.slideshow_outlined).first);
+    await tester.tap(find.byTooltip('Expand panel').first);
     await tester.pump(const Duration(milliseconds: 250));
+
+    expect(tester.takeException(), isNull);
   });
 }

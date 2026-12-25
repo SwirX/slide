@@ -3106,7 +3106,9 @@ class _EditorPageState extends State<EditorPage>
                       ? _inspectorPanel()
                       : InspectorRail(
                           onExpand:
-                              () => setState(() => _isInspectorOpen = true)),
+                              () => setState(() => _isInspectorOpen = true),
+                          hasSelection: _selectedElementIds.isNotEmpty,
+                        ),
                 ),
               ),
             ),
@@ -3157,7 +3159,11 @@ class _EditorPageState extends State<EditorPage>
       customCurves: _presentation?.customCurves ?? const [],
       nextSlideElements: _nextSlideElements(),
       morphLinks: _currentSlide?.morphLinks ?? const {},
-      onSectionChanged: (_) {},
+      // The Animate tab and the timeline are one workflow: opening the tab
+      // opens the timeline, leaving it parks playback back to the resting scene.
+      onSectionChanged: (section) {
+        _timeline.setVisible(section == InspectorSection.animate);
+      },
       actions: InspectorActions(
         onUpdate: (updated) {
           _mutate(

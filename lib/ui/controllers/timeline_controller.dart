@@ -217,8 +217,15 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleVisible() {
-    visible = !visible;
+  void toggleVisible() => setVisible(!visible);
+
+  /// Sets the timeline's visibility directly.
+  ///
+  /// The inspector's Animate tab drives this: opening the tab opens the
+  /// timeline, and leaving it parks playback so the stage returns to rest.
+  void setVisible(bool value) {
+    if (visible == value) return;
+    visible = value;
     if (!visible) {
       playing = false;
       playheadMs = 0;
