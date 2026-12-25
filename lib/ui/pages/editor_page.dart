@@ -51,6 +51,7 @@ import 'package:slide/ui/components/right_inspector/inspector_panel.dart';
 import 'package:slide/ui/components/timeline/timeline_panel.dart';
 import 'package:slide/ui/components/curve_manager_dialog.dart';
 import 'package:slide/ui/components/diagnostics_hud.dart';
+import 'package:slide/ui/components/editor/tool_dock.dart';
 import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
@@ -440,11 +441,6 @@ class _EditorPageState extends State<EditorPage>
       const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true):
           guard(() => _nudgeSelected(0, 10)),
     };
-  }
-
-  String _toolHint(String label, String action) {
-    final k = AppShortcuts.key(action);
-    return '$label (${k.keyLabel.toUpperCase()})';
   }
 
   void _switchToolByName(String toolName) {
@@ -2516,24 +2512,21 @@ class _EditorPageState extends State<EditorPage>
 
           const Spacer(),
 
-          // Tools cluster.
-          _toolButton(Icons.near_me_rounded, _toolHint('Select', 'selectTool'),
-              _activeTool == CanvasTool.select,
-              () => setState(() => _activeTool = CanvasTool.select)),
-          _toolButton(Icons.title_rounded, _toolHint('Text', 'textTool'),
-              _activeTool == CanvasTool.text,
-              () => setState(() => _activeTool = CanvasTool.text)),
-          _toolButton(Icons.gesture_rounded, _toolHint('Pen', 'penTool'),
-              _activeTool == CanvasTool.pen,
-              () => setState(() => _activeTool = CanvasTool.pen)),
-          _toolButton(Icons.image_outlined, _toolHint('Image', 'imageTool'),
-              _activeTool == CanvasTool.image, _showImageMenu),
-          _shapeToolButton(),
+          // Media insert lives here rather than in the tool dock: images from
+          // disk, URLs, video and audio are one-shot inserts, not drag tools.
+          FlatActionButton(
+            label: 'Insert',
+            icon: Icons.add_photo_alternate_outlined,
+            expanded: false,
+            onTap: _showImageMenu,
+          ),
 
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           const Hairline(vertical: true),
           const SizedBox(width: 6),
 
+          // Tools live in the floating dock on the canvas; the top bar keeps
+          // document-wide actions.
           GhostIconButton(
             icon: Icons.undo_rounded,
             tooltip: AppShortcuts.hint('undo', 'Undo'),
@@ -2571,69 +2564,6 @@ class _EditorPageState extends State<EditorPage>
         ],
       ),
     );
-  }
-
-  Widget _toolButton(
-      IconData icon, String tip, bool active, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: GhostIconButton(
-        icon: icon,
-        tooltip: tip,
-        size: 30,
-        iconSize: 17,
-        active: active,
-        onTap: onTap,
-      ),
-    );
-  }
-
-  bool get _shapeToolActive =>
-      _activeTool != CanvasTool.select &&
-      _activeTool != CanvasTool.text &&
-      _activeTool != CanvasTool.image &&
-      _activeTool != CanvasTool.pen;
-
-  Widget _shapeToolButton() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: GhostIconButton(
-        icon: Icons.crop_square_rounded,
-        tooltip: '${_toolHint('Shapes', 'shapeTool')} — O circle, W star, '
-            'L line, A arrow',
-        size: 30,
-        iconSize: 17,
-        active: _shapeToolActive,
-        onTap: _showShapeMenu,
-      ),
-    );
-  }
-
-  Future<void> _showShapeMenu() async {
-    const shapes = [
-      ('rectangle', 'Rectangle'),
-      ('circle', 'Circle'),
-      ('triangle', 'Triangle'),
-      ('star', 'Star'),
-      ('line', 'Line'),
-      ('arrow', 'Arrow'),
-    ];
-    final RenderBox box =
-        (context.findRenderObject()! as RenderBox);
-    final picked = await showDsMenu<String>(
-      context: context,
-      position: box.localToGlobal(const Offset(430, 40)),
-      entries: [
-        for (final s in shapes)
-          MenuEntry(s.$1, s.$2,
-              icon: s.$1 == 'line'
-                  ? Icons.horizontal_rule
-                  : s.$1 == 'arrow'
-                      ? Icons.arrow_forward_rounded
-                      : Icons.crop_square_rounded),
-      ],
-    );
-    if (picked != null) _switchToolByName(picked);
   }
 
   Future<void> _showImageMenu() async {
@@ -2943,16 +2873,16 @@ class _EditorPageState extends State<EditorPage>
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             width: w,
-            margin: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+            margin: const EdgeInsets.fromLTRB(10, 10, 0, 10),
             decoration: BoxDecoration(
               color: Ds.panel,
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               border: Border.all(color: Ds.hairline),
             ),
             // Content keeps its resting width while the container animates,
             // so rows never squeeze into an overflow mid-transition.
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               child: OverflowBox(
                 minWidth: w,
                 maxWidth: w,
@@ -3072,6 +3002,22 @@ class _EditorPageState extends State<EditorPage>
                 bottom: 16,
                 child: ZoomHud(transformationController: _zoomController),
               ),
+              // Floating tool dock on the canvas's left edge, vertically
+              // centred so it is within short pointer reach from the stage.
+              Positioned(
+                left: 14,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: ToolDock(
+                    activeTool: _activeTool,
+                    onSelect: (tool) => setState(() {
+                      _activeTool = tool;
+                      if (!tool.isCreationTool) _resetCreationState();
+                    }),
+                  ),
+                ),
+              ),
               // Diagnostics sit above every canvas layer but below the panels,
               // which are siblings outside this clip.
               const Positioned.fill(child: DiagnosticsHud()),
@@ -3088,14 +3034,14 @@ class _EditorPageState extends State<EditorPage>
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             width: w,
-            margin: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+            margin: const EdgeInsets.fromLTRB(0, 10, 10, 10),
             decoration: BoxDecoration(
               color: Ds.panel,
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               border: Border.all(color: Ds.hairline),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               child: OverflowBox(
                 minWidth: w,
                 maxWidth: w,
