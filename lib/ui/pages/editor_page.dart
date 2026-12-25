@@ -54,7 +54,6 @@ import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
-import 'package:slide/ui/components/element_content_view.dart';
 import 'package:slide/ui/controllers/chrome_visibility.dart';
 import 'package:slide/ui/controllers/editor_history.dart';
 import 'package:slide/ui/controllers/element_placement.dart';
@@ -111,7 +110,6 @@ class _EditorPageState extends State<EditorPage>
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
   Offset? _dragStartGlobalPosition;
-  List<double>? _previewDragBase;
   Offset? _marqueeStart;
   Offset? _marqueeCurrent;
   bool _isLeftOpen = true;
@@ -3281,19 +3279,22 @@ class _EditorPageState extends State<EditorPage>
     return Stack(
       children: [
         // Rubber-band selection bed: only reachable where no element sits.
-        if (!previewing)
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: _activeTool != CanvasTool.select,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: _onMarqueePanStart,
-                onPanUpdate: _onMarqueePanUpdate,
-                onPanEnd: _onMarqueePanEnd,
-                child: const SizedBox.expand(),
-              ),
+        //
+        // Live during preview too. Gating it on `previewing` meant that opening
+        // the animation pane silently disabled marquee selection, so the pane
+        // could not be used to inspect what it was animating.
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: _activeTool != CanvasTool.select,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: _onMarqueePanStart,
+              onPanUpdate: _onMarqueePanUpdate,
+              onPanEnd: _onMarqueePanEnd,
+              child: const SizedBox.expand(),
             ),
           ),
+        ),
         if (slide != null)
           ..._slideChildren(slide, previewing),
         if (multiOverlay != null)
@@ -3361,9 +3362,7 @@ class _EditorPageState extends State<EditorPage>
             ),
 
         // Rubber-band rectangle preview.
-        if (_marqueeStart != null &&
-            _marqueeCurrent != null &&
-            !previewing)
+        if (_marqueeStart != null && _marqueeCurrent != null)
           Positioned(
             left: math.min(_marqueeStart!.dx, _marqueeCurrent!.dx),
             top: math.min(_marqueeStart!.dy, _marqueeCurrent!.dy),
@@ -3378,8 +3377,11 @@ class _EditorPageState extends State<EditorPage>
           ),
         // Creation layer: intercepts drags only while a drawing tool is
         // armed, so select mode stays clean.
-        if (!previewing)
-          Positioned.fill(
+        //
+        // Live during preview: a drawing tool being armed is an explicit intent,
+        // and refusing it while the animation pane is open meant the pane had to
+        // be closed to add anything to the slide.
+        Positioned.fill(
             child: IgnorePointer(
               ignoring: !_activeTool.isCreationTool,
               child: MouseRegion(
@@ -3405,8 +3407,12 @@ class _EditorPageState extends State<EditorPage>
     );
   }
 
-  /// Editable elements normally; during timeline playback/scrub the same
-  /// elements render through their animated overrides, gesture-free.
+  /// Slide elements, posed to the playhead when the animation pane is open.
+  ///
+  /// Both paths render the same [ElementWidget], so selection, resize grips and
+  /// the rotation knob behave identically whether or not the pane is open. The
+  /// preview path previously swapped in a gesture-free box, which is why the
+  /// knobs vanished the moment the pane opened.
   List<Widget> _slideChildren(Slide slide, bool previewing) {
     if (!previewing) {
       return [
@@ -3438,8 +3444,13 @@ class _EditorPageState extends State<EditorPage>
       ];
     }
 
-    final tl = SlideTimeline.build(slide.animations);
-    final states = tl.statesAt(_previewTimeMs!);
+    final timeline = SlideTimeline.build(slide.animations);
+    // The deck's own curves have to reach the evaluator, or a keyframe using a
+    // custom curve plays back as linear while looking right in the editor.
+    final states = timeline.statesAt(
+      _previewTimeMs!,
+      extraCurves: _presentation?.customCurves ?? const [],
+    );
     return [
       for (final element in slide.elements)
         _previewElement(element, states[element.id]),
@@ -3449,56 +3460,84 @@ class _EditorPageState extends State<EditorPage>
   /// Preview-mode element: positioned by its animated state at the playhead
   /// but still interactive — tapping selects, dragging moves the element's
   /// base pose so auto-keyframing writes the motion under the playhead.
-  Widget _previewElement(Element element, ElementAnimState? st) {
-    final b = element.boundingBox;
-    final left = st?.x ?? b[0];
-    final top = st?.y ?? b[1];
-    Widget content = ElementContentView(element: element);
-    if (st?.rotation != null) {
-      // Track values are degrees, matching element.rotation.
-      content =
-          Transform.rotate(angle: st!.rotation! * math.pi / 180, child: content);
-    }
-    if (st?.opacity != null) {
-      content = Opacity(
-          opacity: st!.opacity!.clamp(0.0, 1.0), child: content);
-    }
-    return Positioned(
-      left: left,
-      top: top,
-      width: st?.width ?? b[2],
-      height: st?.height ?? b[3],
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _handleElementSelection(element.id),
-        onPanStart: (d) {
-          _dragStartGlobalPosition = d.globalPosition;
-          _previewDragBase = List<double>.from(b);
-          _handleElementSelection(element.id);
-        },
-        onPanUpdate: (d) {
-          final start = _dragStartGlobalPosition;
-          final base = _previewDragBase;
-          if (start == null || base == null) return;
-          final delta = d.globalPosition - start;
-          final snapped =
-              _snapBox(element, [base[0] + delta.dx, base[1] + delta.dy,
-                  base[2], base[3]]);
+  /// Renders [element] with its animated state applied.
+  ///
+  /// The animated pose is folded into a copy of the element rather than being
+  /// layered on with wrapper widgets. Wrapping only handled position, rotation
+  /// and opacity, so an animated fill colour or corner radius was evaluated and
+  /// then thrown away — the renderer drew the resting value.
+  ///
+  /// Handing the posed element to the same [ElementWidget] the editor uses also
+  /// means selection handles, resize grips and the rotation knob stay live while
+  /// the animation pane is open, instead of the element becoming an inert box.
+  Widget _previewElement(Element element, ElementAnimState? state) {
+    final posed = state == null ? element : _applyAnimState(element, state);
+
+    return ValueListenableBuilder<bool>(
+      key: ValueKey('preview-${element.id}'),
+      valueListenable: _chromeVisibility,
+      builder: (context, showChrome, _) => ElementWidget(
+        element: posed,
+        isSelected: _selectedElementIds.contains(element.id),
+        showChrome: showChrome,
+        onSelect: () => _handleElementSelection(element.id),
+        onUpdate: (updated) {
+          // Edits during preview target the resting element, not the posed one:
+          // writing the posed box would bake the animation into the document.
+          final restingBox = List<double>.from(element.boundingBox);
+          final posedBox = posed.boundingBox;
+          final delta = [
+            updated.boundingBox[0] - posedBox[0],
+            updated.boundingBox[1] - posedBox[1],
+            updated.boundingBox[2] - posedBox[2],
+            updated.boundingBox[3] - posedBox[3],
+          ];
+          final nextBox = [
+            restingBox[0] + delta[0],
+            restingBox[1] + delta[1],
+            restingBox[2] + delta[2],
+            restingBox[3] + delta[3],
+          ];
+
+          final snapped = _snapBox(element, nextBox);
+          final corrected = element.copyWithFields(
+            boundingBox: snapped,
+            rotation: updated.rotation - posed.rotation + element.rotation,
+            cornerRadius:
+                updated.cornerRadius - posed.cornerRadius + element.cornerRadius,
+            anchorX: updated.anchorX,
+            anchorY: updated.anchorY,
+          );
+
           _mutate(
-            () => _currentSlide
-                ?.updateElement(_copyBox(element, snapped)),
+            () => _currentSlide?.updateElement(corrected),
             coalesceKey: 'edit:${element.id}',
           );
+          // Auto-keyframe picks the change up from the mutation, so a drag while
+          // the pane is open writes keyframes rather than silently moving the
+          // resting pose.
+          _scheduleSlidePreviewCapture();
         },
-        onPanEnd: (_) {
-          _dragStartGlobalPosition = null;
-          _previewDragBase = null;
-        },
-        child: MouseRegion(
-          cursor: SystemMouseCursors.move,
-          child: content,
-        ),
       ),
+    );
+  }
+
+  /// Folds an [ElementAnimState] into a copy of [element].
+  Element _applyAnimState(Element element, ElementAnimState state) {
+    final box = element.boundingBox;
+    return element.copyWithFields(
+      boundingBox: state.affectsGeometry
+          ? [
+              state.x ?? box[0],
+              state.y ?? box[1],
+              state.width ?? box[2],
+              state.height ?? box[3],
+            ]
+          : null,
+      rotation: state.rotation,
+      opacity: state.opacity,
+      cornerRadius: state.cornerRadius,
+      fillColorHex: state.fillColorHex,
     );
   }
 }
