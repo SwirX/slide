@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "active_work_id": "pptx-parity-overhaul-1c233323",
+  "works": {
+    "pptx-parity-overhaul-1c233323": {
+      "work_id": "pptx-parity-overhaul-1c233323",
+      "active_plan": "/home/swirx/dev/projects/flutter/Tools/slide/.omo/plans/pptx-parity-overhaul.md",
+      "plan_name": "pptx-parity-overhaul",
+      "status": "active",
+      "started_at": "2026-08-26T03:32:22.141Z",
+      "updated_at": "2026-08-26T03:32:22.141Z",
+      "session_ids": [
+        "opencode:ses_fc3dfbe3affesDI1vGLOWtXgFq"
+      ],
+      "session_origins": {
+        "opencode:ses_fc3dfbe3affesDI1vGLOWtXgFq": "direct"
+      },
+      "agent": "sisyphus",
+      "task_sessions": {}
+    }
+  },
+  "active_plan": "/home/swirx/dev/projects/flutter/Tools/slide/.omo/plans/pptx-parity-overhaul.md",
+  "started_at": "2026-08-26T03:32:22.141Z",
+  "status": "active",
+  "updated_at": "2026-08-26T03:32:22.141Z",
+  "session_ids": [
+    "opencode:ses_fc3dfbe3affesDI1vGLOWtXgFq"
+  ],
+  "session_origins": {
+    "opencode:ses_fc3dfbe3affesDI1vGLOWtXgFq": "direct"
+  },
+  "plan_name": "pptx-parity-overhaul",
+  "task_sessions": {},
+  "agent": "sisyphus"
+}

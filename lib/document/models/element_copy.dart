@@ -14,13 +14,23 @@ extension ElementCopyExtension on Element {
     return copyWithFields(id: newId);
   }
 
+  /// Returns a copy with the supplied fields replaced.
+  ///
+  /// Covers every property the timeline can animate. Before, it carried only
+  /// geometry and rotation, so an animated fill colour or corner radius had
+  /// nowhere to land and the renderer silently drew the resting value.
   Element copyWithFields({
-      String? id,
-      List<double>? boundingBox,
-      double? anchorX,
-      double? anchorY,
-      double? rotation,
-    }) {
+    String? id,
+    List<double>? boundingBox,
+    double? anchorX,
+    double? anchorY,
+    double? rotation,
+    double? opacity,
+    double? cornerRadius,
+    String? fillColorHex,
+    String? strokeColorHex,
+    double? strokeWidth,
+  }) {
     final Element self = this;
     final String nextId = id ?? self.id;
     final List<double> nextBox =
@@ -28,28 +38,35 @@ extension ElementCopyExtension on Element {
     final double nextAnchorX = anchorX ?? self.anchorX;
     final double nextAnchorY = anchorY ?? self.anchorY;
     final double nextRotation = rotation ?? self.rotation;
+    final double nextOpacity = opacity ?? self.opacity;
+    final double nextCornerRadius = cornerRadius ?? self.cornerRadius;
+    final String nextFill = fillColorHex ?? self.fillColorHex;
+    final String? nextStroke = strokeColorHex ?? self.strokeColorHex;
+    final double nextStrokeWidth = strokeWidth ?? self.strokeWidth;
 
     if (self is TextElement) {
-      return TextElement.plain(
+      // Rebuilt through the run-preserving constructor rather than .plain, so
+      // rich-text runs survive an animated property change.
+      return TextElement(
         id: nextId,
-        text: self.text,
-        fontSize: self.fontSize,
-        fontFamily: self.fontFamily,
-        fontWeightValue: self.fontWeightValue,
-        isItalic: self.isItalic,
-        isUnderline: self.isUnderline,
-        isStrikethrough: self.isStrikethrough,
-        horizontalAlignment: self.horizontalAlignment,
+        runs: self.runs,
+        paragraphStyle: self.paragraphStyle,
+        autofit: self.autofit,
         verticalAlignment: self.verticalAlignment,
         boundingBox: nextBox,
         rotation: nextRotation,
-        cornerRadius: self.cornerRadius,
-        opacity: self.opacity,
-        fillColorHex: self.fillColorHex,
-        strokeColorHex: self.strokeColorHex,
-        strokeWidth: self.strokeWidth,
+        cornerRadius: nextCornerRadius,
+        opacity: nextOpacity,
+        fillColorHex: nextFill,
+        strokeColorHex: nextStroke,
+        strokeWidth: nextStrokeWidth,
+        name: self.name,
         anchorX: nextAnchorX,
         anchorY: nextAnchorY,
+        hyperlink: self.hyperlink,
+        effect: self.effect,
+        fillOverride: self.fillOverride,
+        geometry: self.geometry,
       );
     }
     if (self is ImageElement) {
@@ -57,15 +74,21 @@ extension ElementCopyExtension on Element {
         id: nextId,
         imageUrl: self.imageUrl,
         imageSource: self.imageSource,
+        crop: self.crop,
         boundingBox: nextBox,
         rotation: nextRotation,
-        cornerRadius: self.cornerRadius,
-        opacity: self.opacity,
-        fillColorHex: self.fillColorHex,
-        strokeColorHex: self.strokeColorHex,
-        strokeWidth: self.strokeWidth,
+        cornerRadius: nextCornerRadius,
+        opacity: nextOpacity,
+        fillColorHex: nextFill,
+        strokeColorHex: nextStroke,
+        strokeWidth: nextStrokeWidth,
+        name: self.name,
         anchorX: nextAnchorX,
         anchorY: nextAnchorY,
+        hyperlink: self.hyperlink,
+        effect: self.effect,
+        fillOverride: self.fillOverride,
+        geometry: self.geometry,
       );
     }
     if (self is ShapeElement) {
@@ -74,13 +97,18 @@ extension ElementCopyExtension on Element {
         shapeType: self.shapeType,
         boundingBox: nextBox,
         rotation: nextRotation,
-        cornerRadius: self.cornerRadius,
-        opacity: self.opacity,
-        fillColorHex: self.fillColorHex,
-        strokeColorHex: self.strokeColorHex,
-        strokeWidth: self.strokeWidth,
+        cornerRadius: nextCornerRadius,
+        opacity: nextOpacity,
+        fillColorHex: nextFill,
+        strokeColorHex: nextStroke,
+        strokeWidth: nextStrokeWidth,
+        name: self.name,
         anchorX: nextAnchorX,
         anchorY: nextAnchorY,
+        hyperlink: self.hyperlink,
+        effect: self.effect,
+        fillOverride: self.fillOverride,
+        geometry: self.geometry,
       );
     }
     if (self is PenElement) {
@@ -89,11 +117,12 @@ extension ElementCopyExtension on Element {
         points: List<double>.from(self.points),
         boundingBox: nextBox,
         rotation: nextRotation,
-        cornerRadius: self.cornerRadius,
-        opacity: self.opacity,
-        fillColorHex: self.fillColorHex,
-        strokeColorHex: self.strokeColorHex,
-        strokeWidth: self.strokeWidth,
+        cornerRadius: nextCornerRadius,
+        opacity: nextOpacity,
+        fillColorHex: nextFill,
+        strokeColorHex: nextStroke,
+        strokeWidth: nextStrokeWidth,
+        name: self.name,
         anchorX: nextAnchorX,
         anchorY: nextAnchorY,
       );
@@ -104,13 +133,18 @@ extension ElementCopyExtension on Element {
         elements: self.elements,
         boundingBox: nextBox,
         rotation: nextRotation,
-        cornerRadius: self.cornerRadius,
-        opacity: self.opacity,
-        fillColorHex: self.fillColorHex,
-        strokeColorHex: self.strokeColorHex,
-        strokeWidth: self.strokeWidth,
+        cornerRadius: nextCornerRadius,
+        opacity: nextOpacity,
+        fillColorHex: nextFill,
+        strokeColorHex: nextStroke,
+        strokeWidth: nextStrokeWidth,
+        name: self.name,
         anchorX: nextAnchorX,
         anchorY: nextAnchorY,
+        hyperlink: self.hyperlink,
+        effect: self.effect,
+        fillOverride: self.fillOverride,
+        geometry: self.geometry,
       );
     }
     return self;

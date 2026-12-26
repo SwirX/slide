@@ -7,7 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:slide/core/config/app_shortcuts.dart';
@@ -27,6 +27,7 @@ import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/document/models/animation_presets.dart';
 import 'package:slide/document/models/deck_manifest.dart';
+import 'package:slide/document/templates/deck_template.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
@@ -42,6 +43,7 @@ import 'package:slide/ui/components/element_widget.dart';import 'package:slide/u
 import 'package:slide/ui/components/app_title_bar.dart';
 import 'package:slide/core/services/settings_service.dart';
 import 'package:slide/ui/components/left_sidebar.dart';
+import 'package:slide/ui/components/sidebar/sidebar_data.dart';
 import 'package:slide/ui/components/right_inspector/animate_tab.dart'
     show AnimateCallbacks;
 import 'package:slide/ui/components/right_inspector/design_tab.dart'
@@ -49,12 +51,15 @@ import 'package:slide/ui/components/right_inspector/design_tab.dart'
 import 'package:slide/ui/components/right_inspector/inspector_panel.dart';
 import 'package:slide/ui/components/timeline/timeline_panel.dart';
 import 'package:slide/ui/components/curve_manager_dialog.dart';
+import 'package:slide/ui/components/diagnostics_hud.dart';
+import 'package:slide/ui/components/editor/tool_dock.dart';
 import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
 import 'package:slide/ui/components/zoom_hud.dart';
-import 'package:slide/ui/components/element_content_view.dart';
+import 'package:slide/ui/controllers/chrome_visibility.dart';
 import 'package:slide/ui/controllers/editor_history.dart';
+import 'package:slide/ui/controllers/element_placement.dart';
 import 'package:slide/ui/controllers/element_alignment.dart';
 import 'package:slide/ui/controllers/canvas_tool.dart';
 import 'package:slide/ui/controllers/timeline_controller.dart';
@@ -63,10 +68,14 @@ import 'package:slide/ui/theme/design.dart';
 import 'package:window_manager/window_manager.dart';
 
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key, this.initialPath});
+  const EditorPage({super.key, this.initialPath, this.initialTemplateId});
 
   /// Deck to open on launch; null starts a fresh untitled presentation.
   final String? initialPath;
+
+  /// Template to seed a new deck with when [initialPath] is null. Null falls
+  /// back to a single blank slide.
+  final String? initialTemplateId;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -80,6 +89,14 @@ class _EditorPageState extends State<EditorPage>
   late final String _filePath =
       widget.initialPath ?? _defaultDeckPath();
   final GlobalKey _canvasRepaintKey = GlobalKey();
+
+  /// Suppresses selection chrome for a thumbnail capture without touching the
+  /// selection model.
+  final ChromeVisibility _chromeVisibility = ChromeVisibility();
+
+  /// Bumped when a thumbnail lands, so the slide strip repaints without the
+  /// whole editor rebuilding.
+  final ValueNotifier<int> _slideStripRevision = ValueNotifier<int>(0);
 
   /// The scroll/zoom viewport box, used by zoom-to-fit math.
   final GlobalKey _viewportKey = GlobalKey();
@@ -100,7 +117,6 @@ class _EditorPageState extends State<EditorPage>
   Slide? _currentSlide;
   final Set<String> _selectedElementIds = {};
   Offset? _dragStartGlobalPosition;
-  List<double>? _previewDragBase;
   Offset? _marqueeStart;
   Offset? _marqueeCurrent;
   bool _isLeftOpen = true;
@@ -186,7 +202,7 @@ class _EditorPageState extends State<EditorPage>
     if (widget.initialPath != null) {
       _openFromDisk();
     } else {
-      _startFreshPresentation();
+      _startFreshPresentation(useInitialTemplate: true);
     }
   }
 
@@ -228,6 +244,8 @@ class _EditorPageState extends State<EditorPage>
     _canvasFocusNode.dispose();
     _zoomController.dispose();
     _timeline.dispose();
+    _chromeVisibility.dispose();
+    _slideStripRevision.dispose();
     super.dispose();
   }
 
@@ -428,11 +446,6 @@ class _EditorPageState extends State<EditorPage>
       const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true):
           guard(() => _nudgeSelected(0, 10)),
     };
-  }
-
-  String _toolHint(String label, String action) {
-    final k = AppShortcuts.key(action);
-    return '$label (${k.keyLabel.toUpperCase()})';
   }
 
   void _switchToolByName(String toolName) {
@@ -861,18 +874,131 @@ class _EditorPageState extends State<EditorPage>
     }
     if (file == null || !mounted || _currentSlide == null) return;
     final pickedPath = file.path;
-    final newEl = ImageElement(
-      id: UniqueKey().toString(),
-      imageUrl: pickedPath,
-      imageSource: ImageSource.file,
+
+    // Read the intrinsic size so a portrait photo does not arrive stretched
+    // into the landscape default box.
+    final natural = await _decodeImageSize(File(pickedPath));
+    if (!mounted || _currentSlide == null) return;
+
+    _insertElement(
+      (box) => ImageElement(
+        id: UniqueKey().toString(),
+        imageUrl: pickedPath,
+        imageSource: ImageSource.file,
+        boundingBox: box,
+      ),
+      naturalSize: natural,
     );
+  }
+
+  /// Reads an image's pixel dimensions without keeping the decoded frame.
+  ///
+  /// Decoded at a small target size: only the aspect ratio is needed, and
+  /// decoding a 6000px photo at full size to measure it would spike memory for
+  /// no benefit.
+  Future<({double width, double height})?> _decodeImageSize(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final descriptor = await ui.ImageDescriptor.encoded(
+        await ui.ImmutableBuffer.fromUint8List(bytes),
+      );
+      final size = (
+        width: descriptor.width.toDouble(),
+        height: descriptor.height.toDouble(),
+      );
+      descriptor.dispose();
+      return size;
+    } on Object {
+      // An unreadable header just means the default aspect is used.
+      return null;
+    }
+  }
+
+  /// Adds an element built by [build], positioned by [ElementPlacement].
+  ///
+  /// Every insertion path routes through here so a new element lands where the
+  /// user is looking, sized to the stage, cascaded off anything already at that
+  /// spot, and clamped inside the slide.
+  void _insertElement(
+    Element Function(List<double> box) build, {
+    ({double width, double height})? naturalSize,
+    ({double x, double y})? anchor,
+    bool isText = false,
+  }) {
+    final slide = _currentSlide;
+    if (slide == null) return;
+
+    final target = anchor ?? _viewportCenterInStage();
+    final firstPass = isText
+        ? ElementPlacement.textBoxFor(
+            stageWidth: PresentationPage.stageWidth,
+            stageHeight: PresentationPage.stageHeight,
+            anchor: target,
+          )
+        : ElementPlacement.boxFor(
+            stageWidth: PresentationPage.stageWidth,
+            stageHeight: PresentationPage.stageHeight,
+            naturalSize: naturalSize,
+            anchor: target,
+          );
+
+    final cascade = ElementPlacement.cascadeIndexFor(
+      slide.elements,
+      left: firstPass[0],
+      top: firstPass[1],
+    );
+
+    final box = isText
+        ? ElementPlacement.textBoxFor(
+            stageWidth: PresentationPage.stageWidth,
+            stageHeight: PresentationPage.stageHeight,
+            anchor: target,
+            cascadeIndex: cascade,
+          )
+        : ElementPlacement.boxFor(
+            stageWidth: PresentationPage.stageWidth,
+            stageHeight: PresentationPage.stageHeight,
+            naturalSize: naturalSize,
+            anchor: target,
+            cascadeIndex: cascade,
+          );
+
+    final element = build(box);
     _mutate(() {
-      _currentSlide!.elements.add(newEl);
+      slide.elements.add(element);
       _selectedElementIds
         ..clear()
-        ..add(newEl.id);
+        ..add(element.id);
     }, coalesceKey: 'add-element');
     _scheduleSlidePreviewCapture();
+  }
+
+  /// Centre of the visible canvas area, in stage coordinates.
+  ///
+  /// Insertion used to always target the stage centre, which drops an element
+  /// off-screen when the user has panned or zoomed into a corner. This asks the
+  /// viewport where it is actually looking.
+  ({double x, double y}) _viewportCenterInStage() {
+    final viewport =
+        _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+    final stage =
+        _canvasRepaintKey.currentContext?.findRenderObject() as RenderBox?;
+
+    if (viewport == null || stage == null) {
+      return (
+        x: PresentationPage.stageWidth / 2,
+        y: PresentationPage.stageHeight / 2,
+      );
+    }
+
+    final viewportCentreGlobal =
+        viewport.localToGlobal(viewport.size.center(Offset.zero));
+    final local = stage.globalToLocal(viewportCentreGlobal);
+
+    return (
+      x: local.dx.clamp(0.0, PresentationPage.stageWidth),
+      y: local.dy.clamp(0.0, PresentationPage.stageHeight),
+    );
   }
 
   Future<void> _addImageFromUrl() async {
@@ -904,17 +1030,17 @@ class _EditorPageState extends State<EditorPage>
     );
     if (url == null || url.trim().isEmpty || !Uri.tryParse(url.trim())!.hasScheme) return;
     if (_currentSlide == null) return;
-    final newEl = ImageElement(
-      id: UniqueKey().toString(),
-      imageUrl: url.trim(),
-      imageSource: ImageSource.network,
+
+    // A remote image's size is unknown until it loads, so the placement falls
+    // back to the stage-fraction default rather than guessing an aspect.
+    _insertElement(
+      (box) => ImageElement(
+        id: UniqueKey().toString(),
+        imageUrl: url.trim(),
+        imageSource: ImageSource.network,
+        boundingBox: box,
+      ),
     );
-    _mutate(() {
-      _currentSlide!.elements.add(newEl);
-      _selectedElementIds.clear();
-      _selectedElementIds.add(newEl.id);
-    }, coalesceKey: 'add-element');
-    _scheduleSlidePreviewCapture();
   }
 
   void _toast(String message) {
@@ -931,10 +1057,16 @@ class _EditorPageState extends State<EditorPage>
     });
   }
 
-  /// Snapshots the canvas for the slide strip. Selection chrome would leak
-  /// into thumbnails, so overlays are hidden for one frame around the shot
-  /// and restored afterwards. Never runs mid-playback: the thumbnail must
-  /// capture the resting scene.
+  /// Snapshots the canvas for the slide strip.
+  ///
+  /// Selection chrome is suppressed through [_chromeVisibility] rather than by
+  /// clearing the selection. The old approach emptied `_selectedElementIds`,
+  /// waited 220ms, shot the frame, then restored it: two whole-page rebuilds and
+  /// a visible flicker on every autosave-triggered capture. Toggling the
+  /// notifier rebuilds only the handful of chrome widgets listening to it, and
+  /// one frame is enough because the change is synchronous.
+  ///
+  /// Never runs mid-playback: the thumbnail must capture the resting scene.
   Future<void> _captureSlidePreview() async {
     if (_currentSlide == null ||
         _capturingPreview ||
@@ -944,44 +1076,82 @@ class _EditorPageState extends State<EditorPage>
       return;
     }
     _capturingPreview = true;
-    final savedSelection = List<String>.from(_selectedElementIds);
-    final hadSelection = savedSelection.isNotEmpty;
     try {
-      if (hadSelection) {
-        setState(() => _selectedElementIds.clear());
-        await Future<void>.delayed(const Duration(milliseconds: 220));
-      }
-      final RenderRepaintBoundary? boundary = _canvasRepaintKey.currentContext
-          ?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary != null && mounted) {
-        final ui.Image image = await boundary.toImage(pixelRatio: 0.25);
-        final ByteData? byteData =
-            await image.toByteData(format: ui.ImageByteFormat.png);
-        if (byteData != null && mounted) {
-          setState(() {
+      await _chromeVisibility.suppressDuring(() async {
+        // One frame for the chrome-free tree to reach the raster cache.
+        await _nextFrame();
+        if (!mounted) return;
+
+        final RenderRepaintBoundary? boundary = _canvasRepaintKey.currentContext
+            ?.findRenderObject() as RenderRepaintBoundary?;
+        if (boundary == null) return;
+
+        final ui.Image image = await boundary.toImage(
+          pixelRatio: _thumbnailPixelRatio(),
+        );
+        try {
+          final ByteData? byteData =
+              await image.toByteData(format: ui.ImageByteFormat.png);
+          if (byteData != null && mounted) {
+            // Assigned directly rather than through setState: the bytes are
+            // read by the sidebar, which rebuilds from the slide list anyway,
+            // and a setState here would repaint the whole editor.
             _currentSlide!.thumbnailBytes = byteData.buffer.asUint8List();
-          });
+            _slideStripRevision.value++;
+          }
+        } finally {
+          // Without this the decoded frame lives until the next GC, which on a
+          // 100-slide deck is most of a gigabyte of transient bitmaps.
+          image.dispose();
         }
-      }
-    } catch (_) {
+      });
+    } on Object {
+      // A capture failure costs a stale thumbnail, never the edit session.
     } finally {
       _capturingPreview = false;
-      if (hadSelection && mounted) {
-        setState(() => _selectedElementIds.addAll(savedSelection));
-      }
     }
   }
 
+  /// Resolution for slide thumbnails, from the quality tier.
+  ///
+  /// The stage is 1600px wide, so a 240px thumbnail is a ratio of 0.15. Reading
+  /// it from settings means the low tier genuinely allocates less rather than
+  /// just claiming to.
+  double _thumbnailPixelRatio() {
+    final maxEdge = _settings.snapshot.effectiveThumbnailMaxEdge;
+    return (maxEdge / PresentationPage.stageWidth).clamp(0.05, 1.0);
+  }
+
+  /// Completes after the next frame is rasterized.
+  Future<void> _nextFrame() {
+    final completer = Completer<void>();
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!completer.isCompleted) completer.complete();
+    });
+    return completer.future;
+  }
+
   /// Starts an untitled deck from scratch (also used by File > New).
-  void _startFreshPresentation() {
+  /// Starts a clean untitled deck.
+  ///
+  /// [useInitialTemplate] is true only on first launch, so File > New and PDF
+  /// import get a blank slide rather than re-seeding the launch template.
+  void _startFreshPresentation({bool useInitialTemplate = false}) {
+    // A template seeds the first deck when the home screen picked one; the
+    // fallback is a single blank slide.
+    final template = (useInitialTemplate && widget.initialTemplateId != null)
+        ? DeckTemplate.byId(widget.initialTemplateId!)
+        : null;
+
     setState(() {
-      _presentation = Presentation(
-        id: 'presentation_${DateTime.now().millisecondsSinceEpoch}',
-        title: 'Untitled presentation',
-        slides: [
-          Slide(id: UniqueKey().toString(), title: 'Slide 1', elements: []),
-        ],
-      );
+      _presentation = template?.build() ??
+          Presentation(
+            id: 'presentation_${DateTime.now().millisecondsSinceEpoch}',
+            title: 'Untitled presentation',
+            slides: [
+              Slide(id: UniqueKey().toString(), title: 'Slide 1', elements: []),
+            ],
+          );
       _currentSlide = _presentation!.slides.first;
       _selectedElementIds.clear();
       _isUntitledDeck = true;
@@ -1851,6 +2021,20 @@ class _EditorPageState extends State<EditorPage>
         coalesceKey: 'add-curve:${curve.id}');
   }
 
+  /// Replaces a deck curve in place.
+  ///
+  /// Keyframes reference curves by id, so editing one has to keep the id or
+  /// every keyframe using it would silently fall back to linear.
+  void _updateCustomCurve(CurveDef curve) {
+    final deck = _presentation;
+    if (deck == null) return;
+    final index =
+        deck.customCurves.indexWhere((existing) => existing.id == curve.id);
+    if (index == -1) return;
+    _mutate(() => deck.customCurves[index] = curve,
+        coalesceKey: 'edit-curve:${curve.id}');
+  }
+
   void _deleteCustomCurve(String curveId) {
     if (_presentation == null) return;
     _mutate(
@@ -2344,24 +2528,21 @@ class _EditorPageState extends State<EditorPage>
 
           const Spacer(),
 
-          // Tools cluster.
-          _toolButton(Icons.near_me_rounded, _toolHint('Select', 'selectTool'),
-              _activeTool == CanvasTool.select,
-              () => setState(() => _activeTool = CanvasTool.select)),
-          _toolButton(Icons.title_rounded, _toolHint('Text', 'textTool'),
-              _activeTool == CanvasTool.text,
-              () => setState(() => _activeTool = CanvasTool.text)),
-          _toolButton(Icons.gesture_rounded, _toolHint('Pen', 'penTool'),
-              _activeTool == CanvasTool.pen,
-              () => setState(() => _activeTool = CanvasTool.pen)),
-          _toolButton(Icons.image_outlined, _toolHint('Image', 'imageTool'),
-              _activeTool == CanvasTool.image, _showImageMenu),
-          _shapeToolButton(),
+          // Media insert lives here rather than in the tool dock: images from
+          // disk, URLs, video and audio are one-shot inserts, not drag tools.
+          FlatActionButton(
+            label: 'Insert',
+            icon: Icons.add_photo_alternate_outlined,
+            expanded: false,
+            onTap: _showImageMenu,
+          ),
 
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           const Hairline(vertical: true),
           const SizedBox(width: 6),
 
+          // Tools live in the floating dock on the canvas; the top bar keeps
+          // document-wide actions.
           GhostIconButton(
             icon: Icons.undo_rounded,
             tooltip: AppShortcuts.hint('undo', 'Undo'),
@@ -2399,69 +2580,6 @@ class _EditorPageState extends State<EditorPage>
         ],
       ),
     );
-  }
-
-  Widget _toolButton(
-      IconData icon, String tip, bool active, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: GhostIconButton(
-        icon: icon,
-        tooltip: tip,
-        size: 30,
-        iconSize: 17,
-        active: active,
-        onTap: onTap,
-      ),
-    );
-  }
-
-  bool get _shapeToolActive =>
-      _activeTool != CanvasTool.select &&
-      _activeTool != CanvasTool.text &&
-      _activeTool != CanvasTool.image &&
-      _activeTool != CanvasTool.pen;
-
-  Widget _shapeToolButton() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: GhostIconButton(
-        icon: Icons.crop_square_rounded,
-        tooltip: '${_toolHint('Shapes', 'shapeTool')} — O circle, W star, '
-            'L line, A arrow',
-        size: 30,
-        iconSize: 17,
-        active: _shapeToolActive,
-        onTap: _showShapeMenu,
-      ),
-    );
-  }
-
-  Future<void> _showShapeMenu() async {
-    const shapes = [
-      ('rectangle', 'Rectangle'),
-      ('circle', 'Circle'),
-      ('triangle', 'Triangle'),
-      ('star', 'Star'),
-      ('line', 'Line'),
-      ('arrow', 'Arrow'),
-    ];
-    final RenderBox box =
-        (context.findRenderObject()! as RenderBox);
-    final picked = await showDsMenu<String>(
-      context: context,
-      position: box.localToGlobal(const Offset(430, 40)),
-      entries: [
-        for (final s in shapes)
-          MenuEntry(s.$1, s.$2,
-              icon: s.$1 == 'line'
-                  ? Icons.horizontal_rule
-                  : s.$1 == 'arrow'
-                      ? Icons.arrow_forward_rounded
-                      : Icons.crop_square_rounded),
-      ],
-    );
-    if (picked != null) _switchToolByName(picked);
   }
 
   Future<void> _showImageMenu() async {
@@ -2771,16 +2889,16 @@ class _EditorPageState extends State<EditorPage>
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             width: w,
-            margin: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+            margin: const EdgeInsets.fromLTRB(10, 10, 0, 10),
             decoration: BoxDecoration(
               color: Ds.panel,
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               border: Border.all(color: Ds.hairline),
             ),
             // Content keeps its resting width while the container animates,
             // so rows never squeeze into an overflow mid-transition.
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               child: OverflowBox(
                 minWidth: w,
                 maxWidth: w,
@@ -2790,7 +2908,10 @@ class _EditorPageState extends State<EditorPage>
                   child: _isLeftOpen
                       ? LeftSidebar(data: _leftData(), onCollapse: _collapseLeft)
                       : LeftSidebarRail(
-                          onExpand: () => setState(() => _isLeftOpen = true)),
+                          onExpand: () => setState(() => _isLeftOpen = true),
+                          slideCount: _presentation?.slides.length ?? 0,
+                          layerCount: _currentSlide?.elements.length ?? 0,
+                        ),
                 ),
               ),
             ),
@@ -2799,8 +2920,17 @@ class _EditorPageState extends State<EditorPage>
 
         // ---------------------------------------------------------- canvas
         Expanded(
-          child: Stack(
-            children: [
+          // Clipped at the region boundary. The stage is an infinite canvas, so
+          // a panned or zoomed-out transform paints well outside this box; the
+          // sidebar and inspector are siblings in the same Row, and without a
+          // clip the canvas painted straight over them.
+          //
+          // The clip lives here rather than on the InteractiveViewer because the
+          // viewer's own clipBehavior must stay Clip.none: it is what allows the
+          // transform to exceed the child's bounds at all.
+          child: ClipRect(
+            child: Stack(
+              children: [
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _deselectAllElements,
@@ -2888,7 +3018,27 @@ class _EditorPageState extends State<EditorPage>
                 bottom: 16,
                 child: ZoomHud(transformationController: _zoomController),
               ),
-            ],
+              // Floating tool dock on the canvas's left edge, vertically
+              // centred so it is within short pointer reach from the stage.
+              Positioned(
+                left: 14,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: ToolDock(
+                    activeTool: _activeTool,
+                    onSelect: (tool) => setState(() {
+                      _activeTool = tool;
+                      if (!tool.isCreationTool) _resetCreationState();
+                    }),
+                  ),
+                ),
+              ),
+              // Diagnostics sit above every canvas layer but below the panels,
+              // which are siblings outside this clip.
+              const Positioned.fill(child: DiagnosticsHud()),
+              ],
+            ),
           ),
         ),
 
@@ -2900,14 +3050,14 @@ class _EditorPageState extends State<EditorPage>
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             width: w,
-            margin: const EdgeInsets.fromLTRB(0, 8, 8, 8),
+            margin: const EdgeInsets.fromLTRB(0, 10, 10, 10),
             decoration: BoxDecoration(
               color: Ds.panel,
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               border: Border.all(color: Ds.hairline),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(Ds.rLg),
+              borderRadius: BorderRadius.circular(Ds.rLg + 4),
               child: OverflowBox(
                 minWidth: w,
                 maxWidth: w,
@@ -2918,7 +3068,9 @@ class _EditorPageState extends State<EditorPage>
                       ? _inspectorPanel()
                       : InspectorRail(
                           onExpand:
-                              () => setState(() => _isInspectorOpen = true)),
+                              () => setState(() => _isInspectorOpen = true),
+                          hasSelection: _selectedElementIds.isNotEmpty,
+                        ),
                 ),
               ),
             ),
@@ -2928,9 +3080,9 @@ class _EditorPageState extends State<EditorPage>
     );
   }
 
-  PresentationData _leftData() {
+  SidebarData _leftData() {
     final slide = _currentSlide;
-    return PresentationData(
+    return SidebarData(
       slides: _presentation?.slides ?? const [],
       currentSlide: slide,
       currentSlideIndex: slide == null
@@ -2969,7 +3121,11 @@ class _EditorPageState extends State<EditorPage>
       customCurves: _presentation?.customCurves ?? const [],
       nextSlideElements: _nextSlideElements(),
       morphLinks: _currentSlide?.morphLinks ?? const {},
-      onSectionChanged: (_) {},
+      // The Animate tab and the timeline are one workflow: opening the tab
+      // opens the timeline, leaving it parks playback back to the resting scene.
+      onSectionChanged: (section) {
+        _timeline.setVisible(section == InspectorSection.animate);
+      },
       actions: InspectorActions(
         onUpdate: (updated) {
           _mutate(
@@ -3043,6 +3199,13 @@ class _EditorPageState extends State<EditorPage>
           customCurves: _presentation!.customCurves,
           onCreate: _addCustomCurve,
           onDelete: _deleteCustomCurve,
+          onUpdate: _updateCustomCurve,
+          // Opening from the timeline seeds the editor with the selected
+          // keyframe's curve and applies the choice back to it on Apply.
+          initialSelectionId: _timeline.selectedKeyframeEasingId,
+          onApply: _timeline.hasKeyframeSelection
+              ? _timeline.applyEasingToSelection
+              : null,
         );
       },
       onNotesChanged: (text) {
@@ -3088,23 +3251,31 @@ class _EditorPageState extends State<EditorPage>
     return Stack(
       children: [
         // Rubber-band selection bed: only reachable where no element sits.
-        if (!previewing)
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: _activeTool != CanvasTool.select,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: _onMarqueePanStart,
-                onPanUpdate: _onMarqueePanUpdate,
-                onPanEnd: _onMarqueePanEnd,
-                child: const SizedBox.expand(),
-              ),
+        //
+        // Live during preview too. Gating it on `previewing` meant that opening
+        // the animation pane silently disabled marquee selection, so the pane
+        // could not be used to inspect what it was animating.
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: _activeTool != CanvasTool.select,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: _onMarqueePanStart,
+              onPanUpdate: _onMarqueePanUpdate,
+              onPanEnd: _onMarqueePanEnd,
+              child: const SizedBox.expand(),
             ),
           ),
+        ),
         if (slide != null)
           ..._slideChildren(slide, previewing),
-        // ignore: use_null_aware_elements
-        if (multiOverlay != null) multiOverlay,
+        if (multiOverlay != null)
+          ValueListenableBuilder<bool>(
+            valueListenable: _chromeVisibility,
+            builder: (context, showChrome, child) =>
+                showChrome ? child! : const SizedBox.shrink(),
+            child: multiOverlay,
+          ),
         if (_activeColorSampler != null && !previewing)
           Positioned.fill(
             child: EyedropperOverlay(
@@ -3163,9 +3334,7 @@ class _EditorPageState extends State<EditorPage>
             ),
 
         // Rubber-band rectangle preview.
-        if (_marqueeStart != null &&
-            _marqueeCurrent != null &&
-            !previewing)
+        if (_marqueeStart != null && _marqueeCurrent != null)
           Positioned(
             left: math.min(_marqueeStart!.dx, _marqueeCurrent!.dx),
             top: math.min(_marqueeStart!.dy, _marqueeCurrent!.dy),
@@ -3180,8 +3349,11 @@ class _EditorPageState extends State<EditorPage>
           ),
         // Creation layer: intercepts drags only while a drawing tool is
         // armed, so select mode stays clean.
-        if (!previewing)
-          Positioned.fill(
+        //
+        // Live during preview: a drawing tool being armed is an explicit intent,
+        // and refusing it while the animation pane is open meant the pane had to
+        // be closed to add anything to the slide.
+        Positioned.fill(
             child: IgnorePointer(
               ignoring: !_activeTool.isCreationTool,
               child: MouseRegion(
@@ -3207,34 +3379,50 @@ class _EditorPageState extends State<EditorPage>
     );
   }
 
-  /// Editable elements normally; during timeline playback/scrub the same
-  /// elements render through their animated overrides, gesture-free.
+  /// Slide elements, posed to the playhead when the animation pane is open.
+  ///
+  /// Both paths render the same [ElementWidget], so selection, resize grips and
+  /// the rotation knob behave identically whether or not the pane is open. The
+  /// preview path previously swapped in a gesture-free box, which is why the
+  /// knobs vanished the moment the pane opened.
   List<Widget> _slideChildren(Slide slide, bool previewing) {
     if (!previewing) {
       return [
         for (final element in slide.elements)
-          ElementWidget(
+          // Chrome visibility is watched per element rather than read from page
+          // state, so suppressing it for a capture rebuilds only the selected
+          // element's handles instead of the whole editor.
+          ValueListenableBuilder<bool>(
             key: ValueKey(element.id),
-            element: element,
-            isSelected: _selectedElementIds.contains(element.id),
-            onSelect: () => _handleElementSelection(element.id),
-            onUpdate: (updated) {
-              final snapped = _snapBox(element, updated.boundingBox);
-              final corrected = snapped == updated.boundingBox
-                  ? updated
-                  : _copyBox(updated, snapped);
-              _mutate(
-                () => _currentSlide?.updateElement(corrected),
-                coalesceKey: 'edit:${element.id}',
-              );
-              _scheduleSlidePreviewCapture();
-            },
+            valueListenable: _chromeVisibility,
+            builder: (context, showChrome, _) => ElementWidget(
+              element: element,
+              isSelected: _selectedElementIds.contains(element.id),
+              showChrome: showChrome,
+              onSelect: () => _handleElementSelection(element.id),
+              onUpdate: (updated) {
+                final snapped = _snapBox(element, updated.boundingBox);
+                final corrected = snapped == updated.boundingBox
+                    ? updated
+                    : _copyBox(updated, snapped);
+                _mutate(
+                  () => _currentSlide?.updateElement(corrected),
+                  coalesceKey: 'edit:${element.id}',
+                );
+                _scheduleSlidePreviewCapture();
+              },
+            ),
           ),
       ];
     }
 
-    final tl = SlideTimeline.build(slide.animations);
-    final states = tl.statesAt(_previewTimeMs!);
+    final timeline = SlideTimeline.build(slide.animations);
+    // The deck's own curves have to reach the evaluator, or a keyframe using a
+    // custom curve plays back as linear while looking right in the editor.
+    final states = timeline.statesAt(
+      _previewTimeMs!,
+      extraCurves: _presentation?.customCurves ?? const [],
+    );
     return [
       for (final element in slide.elements)
         _previewElement(element, states[element.id]),
@@ -3244,56 +3432,84 @@ class _EditorPageState extends State<EditorPage>
   /// Preview-mode element: positioned by its animated state at the playhead
   /// but still interactive — tapping selects, dragging moves the element's
   /// base pose so auto-keyframing writes the motion under the playhead.
-  Widget _previewElement(Element element, ElementAnimState? st) {
-    final b = element.boundingBox;
-    final left = st?.x ?? b[0];
-    final top = st?.y ?? b[1];
-    Widget content = ElementContentView(element: element);
-    if (st?.rotation != null) {
-      // Track values are degrees, matching element.rotation.
-      content =
-          Transform.rotate(angle: st!.rotation! * math.pi / 180, child: content);
-    }
-    if (st?.opacity != null) {
-      content = Opacity(
-          opacity: st!.opacity!.clamp(0.0, 1.0), child: content);
-    }
-    return Positioned(
-      left: left,
-      top: top,
-      width: st?.width ?? b[2],
-      height: st?.height ?? b[3],
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _handleElementSelection(element.id),
-        onPanStart: (d) {
-          _dragStartGlobalPosition = d.globalPosition;
-          _previewDragBase = List<double>.from(b);
-          _handleElementSelection(element.id);
-        },
-        onPanUpdate: (d) {
-          final start = _dragStartGlobalPosition;
-          final base = _previewDragBase;
-          if (start == null || base == null) return;
-          final delta = d.globalPosition - start;
-          final snapped =
-              _snapBox(element, [base[0] + delta.dx, base[1] + delta.dy,
-                  base[2], base[3]]);
+  /// Renders [element] with its animated state applied.
+  ///
+  /// The animated pose is folded into a copy of the element rather than being
+  /// layered on with wrapper widgets. Wrapping only handled position, rotation
+  /// and opacity, so an animated fill colour or corner radius was evaluated and
+  /// then thrown away — the renderer drew the resting value.
+  ///
+  /// Handing the posed element to the same [ElementWidget] the editor uses also
+  /// means selection handles, resize grips and the rotation knob stay live while
+  /// the animation pane is open, instead of the element becoming an inert box.
+  Widget _previewElement(Element element, ElementAnimState? state) {
+    final posed = state == null ? element : _applyAnimState(element, state);
+
+    return ValueListenableBuilder<bool>(
+      key: ValueKey('preview-${element.id}'),
+      valueListenable: _chromeVisibility,
+      builder: (context, showChrome, _) => ElementWidget(
+        element: posed,
+        isSelected: _selectedElementIds.contains(element.id),
+        showChrome: showChrome,
+        onSelect: () => _handleElementSelection(element.id),
+        onUpdate: (updated) {
+          // Edits during preview target the resting element, not the posed one:
+          // writing the posed box would bake the animation into the document.
+          final restingBox = List<double>.from(element.boundingBox);
+          final posedBox = posed.boundingBox;
+          final delta = [
+            updated.boundingBox[0] - posedBox[0],
+            updated.boundingBox[1] - posedBox[1],
+            updated.boundingBox[2] - posedBox[2],
+            updated.boundingBox[3] - posedBox[3],
+          ];
+          final nextBox = [
+            restingBox[0] + delta[0],
+            restingBox[1] + delta[1],
+            restingBox[2] + delta[2],
+            restingBox[3] + delta[3],
+          ];
+
+          final snapped = _snapBox(element, nextBox);
+          final corrected = element.copyWithFields(
+            boundingBox: snapped,
+            rotation: updated.rotation - posed.rotation + element.rotation,
+            cornerRadius:
+                updated.cornerRadius - posed.cornerRadius + element.cornerRadius,
+            anchorX: updated.anchorX,
+            anchorY: updated.anchorY,
+          );
+
           _mutate(
-            () => _currentSlide
-                ?.updateElement(_copyBox(element, snapped)),
+            () => _currentSlide?.updateElement(corrected),
             coalesceKey: 'edit:${element.id}',
           );
+          // Auto-keyframe picks the change up from the mutation, so a drag while
+          // the pane is open writes keyframes rather than silently moving the
+          // resting pose.
+          _scheduleSlidePreviewCapture();
         },
-        onPanEnd: (_) {
-          _dragStartGlobalPosition = null;
-          _previewDragBase = null;
-        },
-        child: MouseRegion(
-          cursor: SystemMouseCursors.move,
-          child: content,
-        ),
       ),
+    );
+  }
+
+  /// Folds an [ElementAnimState] into a copy of [element].
+  Element _applyAnimState(Element element, ElementAnimState state) {
+    final box = element.boundingBox;
+    return element.copyWithFields(
+      boundingBox: state.affectsGeometry
+          ? [
+              state.x ?? box[0],
+              state.y ?? box[1],
+              state.width ?? box[2],
+              state.height ?? box[3],
+            ]
+          : null,
+      rotation: state.rotation,
+      opacity: state.opacity,
+      cornerRadius: state.cornerRadius,
+      fillColorHex: state.fillColorHex,
     );
   }
 }

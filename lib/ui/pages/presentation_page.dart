@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Element;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:slide/document/models/element.dart';
+import 'package:slide/document/models/element_copy.dart';
 import 'package:slide/document/models/presentation.dart';
 import 'package:slide/core/utils/hex_color.dart';
 import 'package:slide/document/models/slide.dart';
@@ -272,37 +274,74 @@ class _PresentationPageState extends State<PresentationPage>
       total = total > end ? total : end;
     }
     final combined = SlideTimeline(extraScheduled, total.toInt());
-    return combined.statesAt(_elapsedMs);
+    // Deck curves must reach the evaluator here too, or a presentation plays a
+    // custom-eased keyframe as linear.
+    return combined.statesAt(
+      _elapsedMs,
+      extraCurves: widget.presentation.customCurves,
+    );
   }
 
+  /// Renders one element at its animated pose.
+  ///
+  /// The pose is folded into an element copy rather than layered on with wrapper
+  /// widgets. Wrappers could only express position, rotation and opacity, so an
+  /// animated fill colour or corner radius was computed and then discarded.
   Widget _animatedPositioned(
-      dynamic element, ElementAnimState? st, VoidCallback onTap) {
-    final b = element.boundingBox as List<double>;
-    Widget content = ElementContentView(element: element, interactiveMedia: true);
-    if (st != null) {
-      if (st.rotation != null) {
-        // Track values are degrees, matching element.rotation.
-        content = Transform.rotate(
-            angle: st.rotation! * math.pi / 180, child: content);
-      }
-      if (st.opacity != null) {
-        content = Opacity(opacity: st.opacity!.clamp(0.0, 1.0), child: content);
-      }
-      if (_hasClickAnim(element.id as String)) {
-        content = GestureDetector(onTap: onTap, child: MouseRegion(cursor: SystemMouseCursors.click, child: content));
-      }
-      return Positioned(
-        left: st.x ?? b[0],
-        top: st.y ?? b[1],
-        width: st.width ?? b[2],
-        height: st.height ?? b[3],
+      Element element, ElementAnimState? st, VoidCallback onTap) {
+    final posed = st == null ? element : _poseElement(element, st);
+    final box = posed.boundingBox;
+
+    Widget content = ElementContentView(element: posed, interactiveMedia: true);
+
+    if (posed.rotation != 0) {
+      // Track values are degrees, matching element.rotation.
+      content = Transform.rotate(
+        angle: posed.rotation * math.pi / 180,
         child: content,
       );
     }
-    if (_hasClickAnim(element.id as String)) {
-      content = GestureDetector(onTap: onTap, child: MouseRegion(cursor: SystemMouseCursors.click, child: content));
+
+    if (_hasClickAnim(element.id)) {
+      content = GestureDetector(
+        onTap: onTap,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: content,
+        ),
+      );
     }
-    return Positioned(left: b[0], top: b[1], width: b[2], height: b[3], child: content);
+
+    return Positioned(
+      left: box[0],
+      top: box[1],
+      width: box[2],
+      height: box[3],
+      child: content,
+    );
+  }
+
+  /// Folds an animated state into a copy of [element].
+  ///
+  /// Opacity stays on the element rather than in an [Opacity] wrapper because
+  /// [ElementContentView] already applies `element.opacity`; wrapping as well
+  /// multiplied it twice.
+  Element _poseElement(Element element, ElementAnimState st) {
+    final box = element.boundingBox;
+    return element.copyWithFields(
+      boundingBox: st.affectsGeometry
+          ? [
+              st.x ?? box[0],
+              st.y ?? box[1],
+              st.width ?? box[2],
+              st.height ?? box[3],
+            ]
+          : null,
+      rotation: st.rotation,
+      opacity: st.opacity,
+      cornerRadius: st.cornerRadius,
+      fillColorHex: st.fillColorHex,
+    );
   }
 
   bool _hasClickAnim(String elementId) =>

@@ -1,0 +1,43 @@
+=== DEFECT FIXES + CURVE EDITOR (2026-08-29T02:54:30+01:00) ===
+
+--- BUG-1: canvas painted over the side panels ---
+Cause: the canvas Expanded held an InteractiveViewer with
+  boundaryMargin: infinity and clipBehavior: Clip.none, so a panned or
+  zoomed-out transform painted far outside its own box. The sidebar and
+  inspector are siblings in the same Row, so the canvas covered them.
+Fix: ClipRect around the canvas region. The viewer's own clipBehavior must
+  stay Clip.none, since that is what lets the transform exceed the child.
+
+--- BUG-2: preview capture flickered the selection ---
+Cause: _captureSlidePreview cleared _selectedElementIds, waited 220ms,
+  shot the frame, then restored it. Two whole-page rebuilds plus a visible
+  gap on every autosave-triggered capture.
+Fix: ChromeVisibility notifier. Chrome widgets watch it, so suppressing it
+  rebuilds only the selected element's handles. One frame instead of 220ms.
+  Also disposes the captured ui.Image, which previously leaked until GC.
+
+--- BUG-3: inserted elements landed in the corner ---
+Cause: every insertion used the ImageElement constructor default,
+  [50, 50, 200, 50] — top-left, at text-box proportions.
+Fix: ElementPlacement resolves a real box: centred on the viewport the user
+  is looking at, sized to a stage fraction, aspect-preserved from the
+  image header, cascaded off anything already there, clamped on stage.
+
+--- BUG-4: fps and memory overlays did nothing ---
+Cause: the settings existed; nothing read them.
+Fix: PerformanceMonitor on SchedulerBinding.addTimingsCallback, so it costs
+  no extra frame work, publishing at 4 Hz rather than per frame.
+  Reports mean, p95 and jank percent; RSS via ProcessInfo.currentRss.
+
+--- BUG-5: settings Done sat in the title bar ---
+Fix: moved to a footer action bar, where dialog actions belong.
+
+--- test counts ---
+00:00 +21: All tests passed!
+00:00 +12: All tests passed!
+00:00 +34: All tests passed!
+
+--- analyze + full suite ---
+Analyzing slide...                                              
+No issues found! (ran in 2.2s)
+00:14 +312: All tests passed!
