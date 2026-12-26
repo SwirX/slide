@@ -55,8 +55,7 @@ class DocumentStorage {
         );
       case DeckFormat.pptx:
         throw const DocumentLoadException(
-          'PowerPoint import is not available yet. '
-          'Convert the file to PDF and use File > Import PDF in the meantime.',
+          'Use File > Import PowerPoint to bring a .pptx in as editable slides.',
           detectedFormat: DeckFormat.pptx,
         );
       case DeckFormat.pdf:
