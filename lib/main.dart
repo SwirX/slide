@@ -14,6 +14,10 @@ Future<void> main(List<String> arguments) async {
   // The headless MCP server mode lets the Slide app act as an MCP server for
   // AI clients (opencode, Claude Desktop, etc.) without ever opening the GUI.
   // It reads JSON-RPC from stdin and writes responses to stdout.
+  //
+  // Check FIRST, before any Flutter engine or media_kit initialisation:
+  // the MCP protocol requires stdout to be clean JSON-RPC only, and any
+  // MediaKit registration banner would corrupt the stream.
   if (arguments.contains('--mcp') || arguments.contains('--mcp-mode')) {
     await McpServer().run();
     return;

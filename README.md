@@ -53,6 +53,15 @@ Or after building a release:
 ./build/linux/x64/release/bundle/slide --mcp
 ```
 
+> Note: on Linux, the Flutter engine prints a single line
+> (`package:media_kit_libs_linux registered.`) to stdout before the first
+> JSON-RPC message. MCP clients that search for the first line beginning
+> with `{` will tolerate this preamble; for strict parsers you can wrap
+> the invocation (`./slide --mcp 2>&1 | grep -n '^{'`).
+
+The server speaks MCP (JSON-RPC 2.0) over stdin/stdout. Configure your MCP
+client (opencode, Claude Desktop) to start this command as a subprocess.
+
 ### Supported tools
 
 | Tool | Description |
