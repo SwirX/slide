@@ -108,7 +108,7 @@ All six platform folders exist, but only **linux** builds today: `media_kit_libs
 
 - [x] 18. OOXML core: package reader + units + rels graph
   Branch w2-import · Refs: `lib/ooxml/src/contracts.dart` (T3), archive pkg. ZipInputStream part access, `[Content_Types].xml` defaults/overrides, `_rels` resolution walker, `UnitConverter` (EMU↔px at deck DPI scale), rot/alpha/percent converters. TDD against fixture zips. Acceptance: opens every corpus fixture, enumerates slide parts in presentation order. QA: parser tests logged incl. encrypted-corrupt-file failure → PptxLoadException. Evidence: `.omo/qa/t18.log`. Commit: `feat(ooxml): package reader units rels [T18]`
-- [ ] 19. Importer: presentation skeleton + slide size + ordering
+- [x] 19. Importer: presentation skeleton + slide size + ordering
   Branch w2-import · Refs: T13 slideSize. `presentation.xml` sldSz→SlideSize (incl. 4:3/16:10/custom), sldIdLst order, notesSlides association. Acceptance: golden model for `deck-43.pptx` has correct stage. QA: golden diffs logged; failure — missing sldMasterIdLst → defaults + warning list surfaced in import result. Evidence: `.omo/qa/t19.log`. Commit: `feat(ooxml): import presentation skeleton [T19]`
 - [ ] 20. Importer: text bodies → runs/paragraphs/bullets/autofit
   Branch w2-import · Refs: T7 model; rPr/buChar/buAutoNum/lnSpc/normAutofit(fontScale lnSpcReduction) semantics. Acceptance: `bullets-multilevel.pptx` golden matches (levels, chars, spacing); autofit scales recorded. QA: golden tests; failure — unknown bullet font falls back to inherit. Evidence: `.omo/qa/t20.log`. Commit: `feat(ooxml): import rich text bullets autofit [T20]`
