@@ -140,7 +140,7 @@ void main() {
               .having(
                 (error) => error.message,
                 'message',
-                contains('PowerPoint import is not available yet'),
+                contains('Use File > Import PowerPoint'),
               ),
         ),
       );

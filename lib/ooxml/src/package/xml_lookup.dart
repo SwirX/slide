@@ -51,6 +51,10 @@ abstract final class Ooxml {
       'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
   static const String hyperlinkRelationship =
       'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink';
+  static const String chartRelationship =
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart';
+  static const String commentsRelationship =
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
 }
 
 /// XML lookup helpers that ignore namespace prefixes.

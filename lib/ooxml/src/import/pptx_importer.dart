@@ -73,6 +73,7 @@ class PptxImporter {
     final presentation = Presentation(
       id: 'pptx-${DateTime.now().microsecondsSinceEpoch}',
       title: _deckTitle(package),
+      author: _deckAuthor(package),
       slides: slides,
       slideSize: slideSize,
       theme: theme.toThemeSlots(),
@@ -218,6 +219,19 @@ class PptxImporter {
       }
     }
     return 'Imported presentation';
+  }
+
+  String? _deckAuthor(PptxPackage package) {
+    // dc:creator is the author; null when missing so rounds stay lossless.
+    if (!package.hasPart('/docProps/core.xml')) return null;
+    try {
+      final core = package.readPartAsXml('/docProps/core.xml');
+      final creator = core.rootElement.descend('creator')?.innerText;
+      if (creator != null && creator.trim().isNotEmpty) return creator.trim();
+    } on Object {
+      // Same tolerance as the title: a broken core part must not fail import.
+    }
+    return null;
   }
 
   Map<String, dynamic> _fidelityReport(
