@@ -1,20 +1,24 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart' hide Element;
+import 'package:flutter/material.dart' hide Element, TableCell;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:slide/core/constants/enums.dart';
 import 'package:slide/core/utils/hex_color.dart';
+import 'package:slide/document/models/chart/chart_element.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/media_element.dart';
 import 'package:slide/document/models/pen_element.dart';
 import 'package:slide/document/models/shape_element.dart';
+import 'package:slide/document/models/table/table_element.dart';
 import 'package:slide/document/models/text_element.dart';
 import 'package:slide/ui/painters/pen_painter.dart';
+import 'package:slide/ui/components/table_view.dart';
 import 'package:slide/ui/theme/design.dart';
 import 'package:slide/ui/painters/shape_painter.dart';
+import 'package:slide/ui/painters/chart_painter.dart';
 import 'package:slide/ui/utils/text_style_resolver.dart';
 
 /// Static, gesture-free rendering of an element tree, shared by the editor
@@ -103,6 +107,15 @@ class ElementContentView extends StatelessWidget {
     }
     if (element is MediaElement) {
       return _MediaElementView(element: element, interactive: interactiveMedia);
+    }
+    if (element is TableElement) {
+      return SizedBox.expand(child: TableView(table: element));
+    }
+    if (element is ChartElement) {
+      return CustomPaint(
+        size: Size.infinite,
+        painter: ChartPainter(chart: element),
+      );
     }
     return const SizedBox.shrink();
   }
