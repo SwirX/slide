@@ -48,14 +48,11 @@ dependencies:
   pdfium_dart: ^0.2.5
   flutter_riverpod: ^2.6.1
   xml: ^6.6.1
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
-  # sha256 for release artifacts (tool/release.dart). Promoted from transitive
-  # so the CLI has a declared constraint instead of inheriting one.
-  crypto: ^3.0.6
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

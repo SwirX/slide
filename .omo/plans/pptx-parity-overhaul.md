@@ -110,13 +110,13 @@ All six platform folders exist, but only **linux** builds today: `media_kit_libs
   Branch w2-import · Refs: `lib/ooxml/src/contracts.dart` (T3), archive pkg. ZipInputStream part access, `[Content_Types].xml` defaults/overrides, `_rels` resolution walker, `UnitConverter` (EMU↔px at deck DPI scale), rot/alpha/percent converters. TDD against fixture zips. Acceptance: opens every corpus fixture, enumerates slide parts in presentation order. QA: parser tests logged incl. encrypted-corrupt-file failure → PptxLoadException. Evidence: `.omo/qa/t18.log`. Commit: `feat(ooxml): package reader units rels [T18]`
 - [x] 19. Importer: presentation skeleton + slide size + ordering
   Branch w2-import · Refs: T13 slideSize. `presentation.xml` sldSz→SlideSize (incl. 4:3/16:10/custom), sldIdLst order, notesSlides association. Acceptance: golden model for `deck-43.pptx` has correct stage. QA: golden diffs logged; failure — missing sldMasterIdLst → defaults + warning list surfaced in import result. Evidence: `.omo/qa/t19.log`. Commit: `feat(ooxml): import presentation skeleton [T19]`
-- [ ] 20. Importer: text bodies → runs/paragraphs/bullets/autofit
+- [x] 20. Importer: text bodies → runs/paragraphs/bullets/autofit
   Branch w2-import · Refs: T7 model; rPr/buChar/buAutoNum/lnSpc/normAutofit(fontScale lnSpcReduction) semantics. Acceptance: `bullets-multilevel.pptx` golden matches (levels, chars, spacing); autofit scales recorded. QA: golden tests; failure — unknown bullet font falls back to inherit. Evidence: `.omo/qa/t20.log`. Commit: `feat(ooxml): import rich text bullets autofit [T20]`
-- [ ] 21. Importer: shapes, geometry, fills, effects, transforms
+- [x] 21. Importer: shapes, geometry, fills, effects, transforms
   Branch w2-import · Refs: T9/T10; xfrm rot(1/60000°)/flipH/flipV, prstGeom avLst adjust handles, custGeom path verbs, gradFill gsLst, pattFill, blipFill, effectLst outerShdw. Acceptance: `shapes-presets.pptx`, `freeform.pptx`, `gradients-effects.pptx` goldens match. QA: golden suite; failure — unknown prst → rect fallback recorded in import report (never silent). Evidence: `.omo/qa/t21.log`. Commit: `feat(ooxml): import geometry fills effects [T21]`
-- [ ] 22. Importer: pictures with crops + media extraction
+- [x] 22. Importer: pictures with crops + media extraction
   Branch w2-import · Refs: `deck_asset.dart` asset pipeline. blipFill embed→asset store (dedupe by sha1), srcRect l/t/r/b crop fields, wmf/emf → rendered-placeholder-with-note policy (documented drop-tier). Acceptance: `images-crops.pptx` golden + assets present in bundle. QA: golden + asset-manifest assertions; failure — missing media part → placeholder box + report entry. Evidence: `.omo/qa/t22.log`. Commit: `feat(ooxml): import pictures crops media [T22]`
-- [ ] 23. Importer: tables
+- [x] 23. Importer: tables
   Branch w2-import · Refs: T8. a:tbl gridCol widths, tr heights, tc spans/gridSpan/rowSpan/hMerge/vMerge, cell fills+borders+run text. Acceptance: `table-merges.pptx` golden exact. QA: golden; failure — irregular grid normalized with report note. Evidence: `.omo/qa/t23.log`. Commit: `feat(ooxml): import tables spans merges [T23]`
 - [ ] 24. Importer: theme + masters + layouts + placeholders resolution
   Branch w2-import · Refs: T11. Wire ThemeResolver+PlaceholderChain into slide import so inherited fonts/colors/sizes materialize. Acceptance: `masters-placeholders.pptx` golden shows resolved effective styles. QA: golden; failure — cyclic layout rel guarded. Evidence: `.omo/qa/t24.log`. Commit: `feat(ooxml): import inheritance chain [T24]`

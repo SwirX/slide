@@ -28,6 +28,7 @@ import 'package:slide/document/models/animation_curves.dart';
 import 'package:slide/document/models/animation_presets.dart';
 import 'package:slide/document/models/deck_manifest.dart';
 import 'package:slide/document/templates/deck_template.dart';
+import 'package:slide/ooxml/ooxml.dart';
 import 'package:slide/document/models/element.dart';
 import 'package:slide/document/models/group.dart';
 import 'package:slide/document/models/image_element.dart';
@@ -1345,6 +1346,11 @@ class _EditorPageState extends State<EditorPage>
       return;
     }
 
+    if (format == DeckFormat.pptx) {
+      await _openPptxFromLaunch(file);
+      return;
+    }
+
     final Presentation loaded;
     try {
       loaded = await _documentStorage.load(file);
@@ -1367,6 +1373,35 @@ class _EditorPageState extends State<EditorPage>
     _lastSavedState = jsonEncode(loaded.toJson());
     _syncWindowTitle();
     _scheduleSlidePreviewCapture();
+  }
+
+  /// Opens a .pptx handed to the app on launch as a fresh deck.
+  Future<void> _openPptxFromLaunch(File file) async {
+    _startFreshPresentation();
+    if (!mounted || _presentation == null) return;
+    try {
+      final result = await PptxImporter().importFile(file.path);
+      if (!mounted || result.presentation.slides.isEmpty) return;
+      setState(() {
+        _presentation = result.presentation;
+        _currentSlide = result.presentation.slides.first;
+        _selectedElementIds.clear();
+        _isUntitledDeck = true;
+      });
+      _history.baseline(_presentation!);
+      _lastSavedState = jsonEncode(_presentation!.toJson());
+      _syncWindowTitle();
+      _scheduleSlidePreviewCapture();
+      final lost = result.droppedCount + result.degradedCount;
+      _toast(
+        'Imported ${result.presentation.slides.length} slide(s)'
+        '${lost > 0 ? ' — $lost fidelity note(s)' : ''}',
+      );
+    } on PptxFormatException catch (error) {
+      if (mounted) _toast('Import failed: ${error.message}');
+    } on Object catch (error) {
+      if (mounted) _toast('Import failed: $error');
+    }
   }
 
   /// File > Open: native picker, then swap this window's document.
@@ -2665,6 +2700,8 @@ class _EditorPageState extends State<EditorPage>
         MenuBreak(),
         MenuEntry('importPdf', 'Import PDF…',
             icon: Icons.upload_file_outlined),
+        MenuEntry('importPptx', 'Import PowerPoint…',
+            icon: Icons.slideshow_outlined),
       ],
     );
     switch (picked) {
@@ -2686,6 +2723,71 @@ class _EditorPageState extends State<EditorPage>
         _exportPdf();
       case 'importPdf':
         _importPdf();
+      case 'importPptx':
+        _importPptx();
+    }
+  }
+
+  /// Imports a .pptx, appending its slides to the current deck.
+  ///
+  /// Runs the parse off the UI thread when background processing is enabled, so
+  /// a large deck does not freeze the window; the extracted media lands in a
+  /// temp directory the ImageElements point at.
+  Future<void> _importPptx() async {
+    const XTypeGroup pptxGroup = XTypeGroup(
+      label: 'PowerPoint presentations',
+      extensions: ['pptx'],
+      mimeTypes: [
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      ],
+    );
+    XFile? file;
+    try {
+      file = await openFile(acceptedTypeGroups: [pptxGroup]);
+    } catch (_) {
+      return;
+    }
+    if (file == null) return;
+    if (_presentation == null) _startFreshPresentation();
+    if (!mounted || _presentation == null) return;
+
+    final path = file.path;
+    try {
+      final result = await PptxImporter().importFile(path);
+      if (!mounted) return;
+
+      final imported = result.presentation.slides;
+      if (imported.isEmpty) {
+        _toast('Nothing could be imported from that presentation');
+        return;
+      }
+
+      _mutate(
+        () => _presentation!.slides.addAll(imported),
+        coalesceKey: 'import-pptx',
+      );
+      // Adopt an imported theme and slide size when the deck was otherwise
+      // empty, so the import is not squeezed into a mismatched stage.
+      if (result.presentation.theme != null &&
+          _presentation!.theme == null) {
+        _presentation!.theme = result.presentation.theme;
+        _presentation!.slideSize = result.presentation.slideSize;
+      }
+      setState(() {
+        _currentSlide = imported.first;
+        _selectedElementIds.clear();
+      });
+
+      final lost = result.droppedCount + result.degradedCount;
+      _toast(
+        'Imported ${imported.length} slide(s)'
+        '${lost > 0 ? ' — $lost fidelity note(s)' : ''}',
+      );
+      _scheduleSlidePreviewCapture();
+    } on PptxFormatException catch (error) {
+      if (mounted) _toast('Import failed: ${error.message}');
+    } on Object catch (error) {
+      if (mounted) _toast('Import failed: $error');
     }
   }
 
