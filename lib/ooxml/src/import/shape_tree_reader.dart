@@ -5,6 +5,7 @@ import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/paint/fill_model.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/text_element.dart';
+import 'package:slide/ooxml/src/import/chart_reader.dart';
 import 'package:slide/ooxml/src/import/import_result.dart';
 import 'package:slide/ooxml/src/import/media_extractor.dart';
 import 'package:slide/ooxml/src/import/shape_properties_reader.dart';
@@ -29,7 +30,8 @@ class ShapeTreeReader {
     required this.slidePartName,
   })  : _shapeProps = ShapePropertiesReader(theme),
         _textReader = TextBodyReader(theme),
-        _tableReader = TableReader(theme);
+        _tableReader = TableReader(theme),
+        _chartReader = ChartReader(theme);
 
   final PptxPackage package;
   final ThemeResolver theme;
@@ -39,6 +41,7 @@ class ShapeTreeReader {
   final ShapePropertiesReader _shapeProps;
   final TextBodyReader _textReader;
   final TableReader _tableReader;
+  final ChartReader _chartReader;
 
   int _idCounter = 0;
 
@@ -217,8 +220,25 @@ class ShapeTreeReader {
         return _tableReader.read(tbl, id: id, boundingBox: box, report: report);
       }
     }
-    // Charts are handled by the chart reader in a later task; for now the frame
-    // is recorded so the fidelity report shows it was seen.
+    if (uri.contains('chart')) {
+      final chart = graphicData.childNamed('chart');
+      final relId = chart?.relId();
+      if (relId != null) {
+        final target = package.rels(slidePartName).absoluteTargetOf(relId);
+        if (target != null) {
+          final element = _chartReader.read(
+            package,
+            chartPartName: target,
+            id: id,
+            boundingBox: box,
+            report: report,
+          );
+          if (element != null) return element;
+        }
+      }
+    }
+    // The frame carries an extension or a plot type outside the supported set;
+    // record it so the fidelity report shows it was seen.
     report.degraded(
       'graphicFrame.unsupported',
       'a $uri graphic frame is not yet imported',

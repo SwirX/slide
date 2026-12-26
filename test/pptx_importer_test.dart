@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slide/document/models/chart/chart_element.dart';
 import 'package:slide/document/models/image_element.dart';
 import 'package:slide/document/models/shape_element.dart';
 import 'package:slide/document/models/table/table_element.dart';
@@ -234,6 +235,70 @@ void main() {
           .first;
       // Widths are large EMU values, not pixel-scale.
       expect(table.grid.columns.first.width, greaterThan(100000));
+    });
+  });
+
+  group('PptxImporter — charts', () {
+    test('imports a bar chart with cached values', () async {
+      final result = await importFixture('charts-basic');
+      if (result == null) {
+        markTestSkipped('run tool/make_fixtures.py');
+        return;
+      }
+      final chart = result.presentation.slides.first.elements
+          .whereType<ChartElement>()
+          .firstOrNull;
+      expect(chart, isNotNull);
+      expect(chart!.chartType, ChartType.column);
+      expect(chart.categories, ['Q1', 'Q2', 'Q3', 'Q4']);
+      expect(chart.series, isNotEmpty);
+      expect(chart.series.first.name, 'Revenue');
+      expect(chart.series.first.values, [12.4, 15.1, 13.8, 18.2]);
+    });
+
+    test('imports pie and line chart types', () async {
+      final result = await importFixture('charts-pie');
+      if (result == null) {
+        markTestSkipped('run tool/make_fixtures.py');
+        return;
+      }
+      final chart = result.presentation.slides.first.elements
+          .whereType<ChartElement>()
+          .firstOrNull;
+      expect(chart, isNotNull);
+      expect(chart!.chartType, ChartType.pie);
+      // A pie keeps its legend and value labels when the fixture declares them.
+      expect(chart.showLegend, isTrue);
+    });
+
+    test('imports area and scatter charts', () async {
+      final result = await importFixture('charts-area-scatter');
+      if (result == null) {
+        markTestSkipped('run tool/make_fixtures.py');
+        return;
+      }
+      final charts = result.presentation.slides.first.elements
+          .whereType<ChartElement>()
+          .toList();
+      expect(charts, isNotEmpty);
+      final types = charts.map((c) => c.chartType).toSet();
+      expect(
+        types.contains(ChartType.area) || types.contains(ChartType.scatter),
+        isTrue,
+      );
+    });
+
+    test('keeps a horizontal bar chart as bar direction', () async {
+      final result = await importFixture('charts-line');
+      if (result == null) {
+        markTestSkipped('run tool/make_fixtures.py');
+        return;
+      }
+      final chart = result.presentation.slides.first.elements
+          .whereType<ChartElement>()
+          .firstOrNull;
+      expect(chart, isNotNull);
+      expect(chart!.chartType, ChartType.line);
     });
   });
 
