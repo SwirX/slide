@@ -3,6 +3,8 @@
 /// One import so callers do not reach into `src/`.
 library;
 
+export 'src/export/export_result.dart';
+export 'src/export/pptx_exporter.dart';
 export 'src/import/import_result.dart';
 export 'src/import/pptx_importer.dart';
 export 'src/package/pptx_package.dart' show PptxPackage;

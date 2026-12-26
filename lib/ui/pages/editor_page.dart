@@ -2697,6 +2697,8 @@ class _EditorPageState extends State<EditorPage>
         MenuEntry('light', 'Export light document',
             icon: Icons.description_outlined),
         MenuEntry('pdf', 'Export PDF…', icon: Icons.picture_as_pdf_outlined),
+        MenuEntry('exportPptx', 'Export PowerPoint…',
+            icon: Icons.slideshow_outlined),
         MenuBreak(),
         MenuEntry('importPdf', 'Import PDF…',
             icon: Icons.upload_file_outlined),
@@ -2721,6 +2723,8 @@ class _EditorPageState extends State<EditorPage>
         _exportDeck(DeckSaveMode.light);
       case 'pdf':
         _exportPdf();
+      case 'exportPptx':
+        _exportPptx();
       case 'importPdf':
         _importPdf();
       case 'importPptx':
@@ -2792,6 +2796,41 @@ class _EditorPageState extends State<EditorPage>
   }
 
   // ------------------------------------------------------------------- pdf
+
+  Future<void> _exportPptx() async {
+    if (_presentation == null || !mounted) return;
+    final clean = _presentation!.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final location = await getSaveLocation(
+      suggestedName: '$clean.pptx',
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'PowerPoint presentations',
+          extensions: ['pptx'],
+          mimeTypes: [
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          ],
+        ),
+      ],
+    );
+    if (location == null || !mounted) return;
+
+    final base = _presentation!;
+    final exported = PptxExporter().exportBytes(base);
+    try {
+      File(location.path).writeAsBytesSync(exported.bytes);
+      if (!mounted) return;
+      final notes =
+          exported.warnings.where((w) => w.severity == ImportSeverity.degraded)
+              .length;
+      _toast(
+        notes == 0
+            ? 'Exported ${base.slides.length} slides to PowerPoint'
+            : 'Exported with $notes degraded element(s)',
+      );
+    } on Object {
+      if (mounted) _toast('Export failed: could not write the file');
+    }
+  }
 
   Future<void> _exportPdf() async {
     if (_presentation == null || !mounted) return;
