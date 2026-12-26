@@ -7,9 +7,18 @@ import 'package:media_kit/media_kit.dart';
 import 'package:slide/app/app.dart';
 import 'package:slide/core/branding/app_identity.dart';
 import 'package:slide/core/startup_trace.dart';
+import 'package:slide/mcp/mcp_server.dart';
 import 'package:window_manager/window_manager.dart';
 
 Future<void> main(List<String> arguments) async {
+  // The headless MCP server mode lets the Slide app act as an MCP server for
+  // AI clients (opencode, Claude Desktop, etc.) without ever opening the GUI.
+  // It reads JSON-RPC from stdin and writes responses to stdout.
+  if (arguments.contains('--mcp') || arguments.contains('--mcp-mode')) {
+    await McpServer().run();
+    return;
+  }
+
   StartupTrace.markProcessStart();
   WidgetsFlutterBinding.ensureInitialized();
   // Desktop builds draw their own chrome (AppTitleBar), so the native
