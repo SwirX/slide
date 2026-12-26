@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -105,13 +104,12 @@ class _EditorPageState extends State<EditorPage>
   Timer? _autosaveTimer;
   bool _capturingPreview = false;
   DeckSaveMode _lastDeckSaveMode = DeckSaveMode.full;
-  String? _lastSavedState;
   bool _isUntitledDeck = false;
 
   /// True once the document differs from the last saved copy.
   bool get _hasUnsavedChanges {
-    if (_presentation == null || _lastSavedState == null) return false;
-    return jsonEncode(_presentation!.toJson()) != _lastSavedState;
+    if (_presentation == null || _savedModificationVersion == null) return false;
+    return _modificationVersion != _savedModificationVersion;
   }
 
   Presentation? _presentation;
@@ -261,6 +259,7 @@ class _EditorPageState extends State<EditorPage>
     final nested = _inAutoKeyWrite;
     final before = nested ? null : _autoKeySnapshot();
     setState(mutation);
+    _modificationVersion++;
     if (!nested) {
       _learnDuplicateOffsets();
       _inAutoKeyWrite = true;
@@ -274,6 +273,11 @@ class _EditorPageState extends State<EditorPage>
       _history.capture(_presentation!, coalesceKey: coalesceKey);
     }
   }
+
+  /// Monotonic counter incremented on every `_mutate` so the dirty check is
+  /// O(1) instead of serialising the full deck with `jsonEncode`.
+  int _modificationVersion = 0;
+  int? _savedModificationVersion;
 
   /// Predictive duplication: when an element that was just duplicated gets
   /// moved, remember that displacement as the repeat offset for Ctrl+D.
@@ -1158,7 +1162,7 @@ class _EditorPageState extends State<EditorPage>
       _isUntitledDeck = true;
     });
     _history.baseline(_presentation!);
-    _lastSavedState = jsonEncode(_presentation!.toJson());
+    _savedModificationVersion = _modificationVersion;
     _syncWindowTitle();
   }
 
@@ -1301,7 +1305,7 @@ class _EditorPageState extends State<EditorPage>
         importedFonts: FontLibraryService.instance.importedFonts,
       );
       if (!mounted) return;
-      _lastSavedState = jsonEncode(_presentation!.toJson());
+      _savedModificationVersion = _modificationVersion;
       RecentDecksStore.instance.record(targetPath, _presentation!.title);
       setState(() => _lastDeckSaveMode = mode);
       if (!quiet) {
@@ -1370,7 +1374,7 @@ class _EditorPageState extends State<EditorPage>
       _isUntitledDeck = false;
     });
     _history.baseline(loaded);
-    _lastSavedState = jsonEncode(loaded.toJson());
+    _savedModificationVersion = _modificationVersion;
     _syncWindowTitle();
     _scheduleSlidePreviewCapture();
   }
@@ -1389,7 +1393,7 @@ class _EditorPageState extends State<EditorPage>
         _isUntitledDeck = true;
       });
       _history.baseline(_presentation!);
-      _lastSavedState = jsonEncode(_presentation!.toJson());
+      _savedModificationVersion = _modificationVersion;
       _syncWindowTitle();
       _scheduleSlidePreviewCapture();
       final lost = result.droppedCount + result.degradedCount;
@@ -1437,7 +1441,7 @@ class _EditorPageState extends State<EditorPage>
         _isUntitledDeck = false;
       });
       _history.baseline(_presentation!);
-      _lastSavedState = jsonEncode(_presentation!.toJson());
+      _savedModificationVersion = _modificationVersion;
       _toast(result.saveMode == DeckSaveMode.full
           ? 'Deck loaded (${result.savedAt.toLocal()}), media restored.'
           : 'Light document loaded (${result.savedAt.toLocal()}).');
@@ -1516,8 +1520,7 @@ class _EditorPageState extends State<EditorPage>
         await _savePresentation();
         return !_hasUnsavedChanges;
       case 'discard':
-        setState(() =>
-            _lastSavedState = jsonEncode(_presentation?.toJson()));
+        setState(() => _savedModificationVersion = _modificationVersion);
         return true;
       default:
         return false;
