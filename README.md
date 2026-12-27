@@ -64,26 +64,48 @@ client (opencode, Claude Desktop) to start this command as a subprocess.
 
 ### Supported tools
 
+Authoring flow: `create_presentation` → `build_slide` per slide →
+`get_deck` to verify → `save_presentation` and/or `export_pptx`.
+
 | Tool | Description |
 |------|-------------|
-| `create_presentation` | Create a blank deck |
+| `create_presentation` | Start a new deck |
 | `load_presentation` | Load a `.sldeck` from disk |
-| `get_state` | Summary of current deck, slides, elements |
-| `save_presentation` | Save to `.sldeck` |
-| `add_slide` | Add a slide |
-| `remove_slide` | Remove a slide by id |
-| `add_text` | Add a text box to a slide |
-| `add_shape` | Add a preset shape (rect, ellipse, etc.) |
-| `add_image` | Add an image from a file path |
-| `add_table` | Add a table grid |
-| `add_chart` | Add a chart with cached series |
-| `delete_element` | Delete element by id |
-| `update_element` | Property-level element editing |
-| `set_slide_background` | Set slide background colour |
+| `import_pptx` | Import `.pptx`, replacing the current deck |
+| `save_presentation` | Write a `.sldeck` bundle (media + fonts embedded) |
+| `export_pptx` | Write a `.pptx` file |
+| `get_deck` | Full read: every slide, every element, geometry in pixels |
+| `get_slide` | Full read of one slide, with element ids |
+| `build_slide` | Create a slide with many elements in **one** call |
+| `add_slide` | Append a slide |
+| `remove_slide` | Delete a slide |
+| `move_slide` | Reorder a slide |
+| `duplicate_slide` | Copy a slide; element ids are regenerated |
+| `add_text` | Add a styled text box |
+| `add_shape` | Add a shape by OOXML geometry name |
+| `add_image` | Add an image from disk |
+| `add_chart` | Add a data-bound chart |
+| `add_table` | Add a table from row-major cell text |
+| `update_element` | Move, restyle or retext one element |
+| `remove_element` | Delete one element |
+| `set_slide_background` | Set the slide background colour |
 | `set_slide_notes` | Set speaker notes |
-| `set_theme` | Set theme colours |
-| `export_pptx` | Export current deck to `.pptx` |
-| `import_pptx` | Import `.pptx`, replacing current deck |
+| `set_slide_transition` | Set fade / wipe / push / cover / reveal / morph |
+| `set_theme` | Set theme colours (`accent1`…`accent6`, `dk1`, `lt1`…) and fonts |
+| `set_slide_size` | Resize the stage; existing content is rescaled |
+| `list_geometry_presets` | List valid shape preset names, with a filter |
+
+Every tool returns a JSON payload both as MCP text content and as
+`structuredContent`, so an agent can either read it or parse it. Failures come
+back as JSON-RPC errors whose message says what to do next.
+
+`build_slide` is the one to reach for when assembling a slide: one round trip
+instead of one per element, and a malformed element rejects the whole slide
+rather than leaving half of it on the deck.
+
+Stage coordinates are **pixels**, and the stage is 1600×900 unless
+`set_slide_size` changes it. Elements default to being centred when no
+position is given.
 
 ### Example (opencode)
 

@@ -24,8 +24,23 @@ class McpState {
 
   void requirePresentation() {
     if (presentation == null) {
-      throw StateError('No presentation is loaded. Call create_presentation or load_presentation first.');
+      throw StateError(
+        'No presentation is loaded. Call create_presentation, load_presentation '
+        'or import_pptx first.',
+      );
     }
+  }
+
+  /// The loaded deck, or a thrown error explaining what to call first.
+  Presentation requireDeck() {
+    final deck = presentation;
+    if (deck == null) {
+      throw StateError(
+        'No presentation is loaded. Call create_presentation, load_presentation '
+        'or import_pptx first.',
+      );
+    }
+    return deck;
   }
 
   Future<void> loadFromSldeck(String path) async {
