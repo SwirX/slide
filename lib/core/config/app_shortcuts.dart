@@ -43,6 +43,8 @@ class AppShortcuts {
     'starTool': LogicalKeyboardKey.keyW,
     'lineTool': LogicalKeyboardKey.keyL,
     'arrowTool': LogicalKeyboardKey.keyA,
+    'chartTool': LogicalKeyboardKey.keyC,
+    'tableTool': LogicalKeyboardKey.keyB,
 
     // View.
     'zoomIn': LogicalKeyboardKey.equal,
@@ -89,6 +91,8 @@ class AppShortcuts {
     'star': 'starTool',
     'line': 'lineTool',
     'arrow': 'arrowTool',
+    'chart': 'chartTool',
+    'table': 'tableTool',
   };
 
   /// Draw-shape cycle order for repeated presses of any shape key.

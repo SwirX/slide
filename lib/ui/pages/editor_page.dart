@@ -53,6 +53,9 @@ import 'package:slide/ui/components/timeline/timeline_panel.dart';
 import 'package:slide/ui/components/curve_manager_dialog.dart';
 import 'package:slide/ui/components/diagnostics_hud.dart';
 import 'package:slide/ui/components/editor/tool_dock.dart';
+import 'package:slide/ui/components/insert_defaults.dart';
+import 'package:slide/document/models/chart/chart_element.dart';
+import 'package:slide/document/models/deck/slide_size.dart';
 import 'package:slide/document/models/element_animation.dart';
 import 'package:slide/document/models/slide_timeline.dart';
 import 'package:slide/ui/components/eyedropper_overlay.dart';
@@ -453,7 +456,57 @@ class _EditorPageState extends State<EditorPage>
     };
   }
 
-  void _switchToolByName(String toolName) {
+  /// Handles a dock tool selection.
+///
+/// Chart and table insert immediately with placeholder content: they are sized
+/// by their data, so making the user drag a box first would only create a
+/// mis-sized frame to resize afterwards. Everything else waits for a canvas
+/// drag.
+void _selectCanvasTool(CanvasTool tool) {
+  setState(() {
+    _activeTool = tool;
+    if (!tool.isCreationTool) _resetCreationState();
+  });
+  if (tool.insertsOnSelect) {
+    _insertStructuredElement(tool);
+    // The tool has done its job; leaving it armed would make the next click on
+    // empty canvas drop a second chart.
+    if (mounted) setState(() => _activeTool = CanvasTool.select);
+  }
+}
+
+/// Inserts a chart or table at the centre of the visible viewport.
+void _insertStructuredElement(CanvasTool tool) {
+  final slide = _currentSlide;
+  if (slide == null) return;
+  final stage = _presentation?.slideSize ?? const SlideSize();
+  final id = UniqueKey().toString();
+  final element = switch (tool) {
+    CanvasTool.chart => InsertDefaults.chart(
+        id: id,
+        type: ChartType.column,
+        stage: stage,
+      ),
+    CanvasTool.table => InsertDefaults.table(id: id, stage: stage),
+    _ => null,
+  };
+  if (element == null) return;
+
+  _mutate(() {
+    slide.elements.add(element);
+    _selectedElementIds
+      ..clear()
+      ..add(element.id);
+  }, coalesceKey: 'insert-structured');
+  _scheduleSlidePreviewCapture();
+  _toast(switch (tool) {
+    CanvasTool.chart => 'Chart added — edit its data in the inspector',
+    CanvasTool.table => 'Table added — edit cells in the inspector',
+    _ => 'Added',
+  });
+}
+
+void _switchToolByName(String toolName) {
     final match = CanvasTool.values.where((t) => t.name == toolName);
     if (match.isEmpty) return;
     final tool = match.first;
@@ -469,10 +522,9 @@ class _EditorPageState extends State<EditorPage>
         return;
       }
     }
-    setState(() {
-      _activeTool = tool;
-      if (!_activeTool.isCreationTool) _resetCreationState();
-    });
+    // Routed through the dock handler so a shortcut-selected chart or table
+    // inserts itself, exactly as clicking its dock button would.
+    _selectCanvasTool(tool);
   }
 
   String? _shapeToolName(CanvasTool tool) {
@@ -2206,6 +2258,11 @@ class _EditorPageState extends State<EditorPage>
       case CanvasTool.select:
       case CanvasTool.pen:
         return null;
+      // Chart and table insert themselves when chosen, never from a drag, so
+      // there is nothing to create here.
+      case CanvasTool.chart:
+      case CanvasTool.table:
+        return null;
     }
   }
 
@@ -3171,10 +3228,7 @@ class _EditorPageState extends State<EditorPage>
                 child: Center(
                   child: ToolDock(
                     activeTool: _activeTool,
-                    onSelect: (tool) => setState(() {
-                      _activeTool = tool;
-                      if (!tool.isCreationTool) _resetCreationState();
-                    }),
+                    onSelect: _selectCanvasTool,
                   ),
                 ),
               ),
