@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter/services.dart' show ByteData, FontLoader, rootBundle;
 import 'package:slide/document/models/deck_asset.dart';
 import 'package:slide/document/models/deck_manifest.dart';
@@ -295,8 +294,10 @@ class DeckBundleCodec {
           fileName: name,
           originPath: family,
         ));
-      } on FlutterError {
-        // Bundled typeface unavailable on this build; skip embedding it.
+      } on Object {
+        // The bundled typeface is unavailable: a stripped build that does not
+        // ship it, or a headless save with no asset bundle. Embedding a font is
+        // an optimisation, so skipping it must not fail the save.
         continue;
       }
     }
