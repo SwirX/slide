@@ -63,6 +63,39 @@ class Slide {
   PlaceholderType? placeholderFor(String elementId) =>
       placeholderMap[elementId];
 
+  /// Returns a copy with the supplied fields replaced.
+  ///
+  /// Keeps slide identity stable while one field changes, which matters for
+  /// the importer's fidelity diffs and the editor's rebuild boundaries.
+  Slide copyWith({
+    String? id,
+    String? title,
+    List<Element>? elements,
+    Uint8List? thumbnailBytes,
+    String? backgroundColorHex,
+    String? notes,
+    List<ElementAnimation>? animations,
+    bool? morphTransition,
+    int? morphDurationMs,
+    Map<String, String>? morphLinks,
+    TransitionField? transition,
+    Map<String, PlaceholderType>? placeholderMap,
+  }) =>
+      Slide(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        elements: elements ?? this.elements,
+        thumbnailBytes: thumbnailBytes ?? this.thumbnailBytes,
+        backgroundColorHex: backgroundColorHex ?? this.backgroundColorHex,
+        notes: notes ?? this.notes,
+        animations: animations ?? this.animations,
+        morphTransition: morphTransition ?? this.morphTransition,
+        morphDurationMs: morphDurationMs ?? this.morphDurationMs,
+        morphLinks: morphLinks ?? this.morphLinks,
+        transition: transition ?? this.transition,
+        placeholderMap: placeholderMap ?? this.placeholderMap,
+      );
+
   Element? elementForPlaceholder(PlaceholderType type) {
     for (final entry in placeholderMap.entries) {
       if (entry.value != type) continue;

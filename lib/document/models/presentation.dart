@@ -47,6 +47,42 @@ class Presentation {
 
   double get stageHeight => slideSize.height;
 
+  /// Returns a copy with the supplied fields replaced.
+  ///
+  /// Callers that mutate a deck (the editor, the MCP server) would otherwise
+  /// rebuild the whole constructor by hand, which silently drops any field
+  /// added later.
+  Presentation copyWith({
+    String? id,
+    String? title,
+    List<Slide>? slides,
+    String? version,
+    String? author,
+    String? description,
+    String? savePath,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    String? thumbnailPath,
+    List<CurveDef>? customCurves,
+    SlideSize? slideSize,
+    ThemeSlots? theme,
+  }) =>
+      Presentation(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        slides: slides ?? this.slides,
+        version: version ?? this.version,
+        author: author ?? this.author,
+        description: description ?? this.description,
+        savePath: savePath ?? this.savePath,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        thumbnailPath: thumbnailPath ?? this.thumbnailPath,
+        customCurves: customCurves ?? this.customCurves,
+        slideSize: slideSize ?? this.slideSize,
+        theme: theme ?? this.theme,
+      );
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,
