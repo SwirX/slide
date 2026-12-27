@@ -129,6 +129,18 @@ class ToolDock extends StatelessWidget {
         ),
       ],
     ),
+  ToolSlot(
+      primary: CanvasTool.chart,
+      icon: Icons.bar_chart_rounded,
+      label: 'Chart',
+      shortcut: 'C',
+    ),
+    ToolSlot(
+      primary: CanvasTool.table,
+      icon: Icons.table_chart_outlined,
+      label: 'Table',
+      shortcut: 'B',
+    ),
   ];
 
   @override
