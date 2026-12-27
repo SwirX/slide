@@ -1,113 +1,14 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slide/mcp/mcp_server.dart';
 
-/// Drives [McpServer] with JSON-RPC frames and collects responses.
-class McpClient {
-  final _in = StreamController<List<int>>();
-  final _out = StreamController<List<int>>.broadcast();
-  final List<Map<String, dynamic>> _received = [];
-  int _nextId = 0;
-
-  McpClient() {
-    _out.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen((line) {
-      if (line.trim().isEmpty) return;
-      _received.add(Map<String, dynamic>.from(jsonDecode(line) as Map));
-    });
-    McpServer(input: _in.stream, out: _TestSink(_out)).run();
-  }
-
-  /// Sends `tools/call` and returns the decoded result.
-  Future<Map<String, dynamic>> call(
-    String tool, [
-    Map<String, dynamic> args = const {},
-  ]) async {
-    final id = ++_nextId;
-    _in.add(utf8.encode('${jsonEncode({
-          'jsonrpc': '2.0',
-          'id': id,
-          'method': 'tools/call',
-          'params': {'name': tool, 'arguments': args},
-        })}\n'));
-    final response = await _awaitId(id);
-    if (response.containsKey('error')) {
-      throw McpToolFailure(response['error']['message'] as String);
-    }
-    final result = Map<String, dynamic>.from(response['result'] as Map);
-    // Tools answer with MCP content plus a machine-readable mirror.
-    return Map<String, dynamic>.from(
-      (result['structuredContent'] ?? result) as Map,
-    );
-  }
-
-  Future<Map<String, dynamic>> raw(
-    String method, [
-    Map<String, dynamic> params = const {},
-  ]) async {
-    final id = ++_nextId;
-    _in.add(utf8.encode('${jsonEncode({
-          'jsonrpc': '2.0',
-          'id': id,
-          'method': method,
-          'params': params,
-        })}\n'));
-    return _awaitId(id);
-  }
-
-  /// Sends a raw line, for malformed-input tests.
-  void sendRaw(String line) =>
-      _in.add(utf8.encode('${jsonEncode(line)}\n'));
-
-  Future<Map<String, dynamic>> _awaitId(int id) async {
-    for (var attempt = 0; attempt < 100; attempt++) {
-      for (final message in _received) {
-        if (message['id'] == id) return message;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    throw TimeoutException('No response for id $id; got $_received');
-  }
-}
-
-class McpToolFailure implements Exception {
-  final String message;
-  const McpToolFailure(this.message);
-  @override
-  String toString() => message;
-}
-
-class _TestSink implements IOSink {
-  final StreamController<List<int>> _c;
-  _TestSink(this._c);
-
-  @override void add(List<int> data) => _c.add(data);
-  @override void addError(Object error, [StackTrace? stackTrace]) =>
-      _c.addError(error, stackTrace);
-  @override Future<void> addStream(Stream<List<int>> stream) =>
-      stream.forEach(_c.add);
-  @override Future<void> close() async {}
-  @override Future<void> get done => Future.value();
-  @override void write(Object? object) => _c.add(utf8.encode('$object'));
-  @override void writeln([Object? object = '']) => _c.add(utf8.encode('$object\n'));
-  @override void writeAll(Iterable<Object?> objects, [String separator = '']) =>
-      _c.add(utf8.encode(objects.join(separator)));
-  @override void writeCharCode(int charCode) => _c.add([charCode]);
-  @override void writeEncoded(List<int> encoding) => _c.add(encoding);
-  @override late Encoding encoding;
-  @override Future<void> flush() async {}
-}
+import 'support/mcp_harness.dart';
 
 void main() {
-  late McpClient client;
+  late McpAgentHarness client;
 
   setUp(() {
-    client = McpClient();
+    client = McpAgentHarness();
   });
 
   group('McpServer — protocol', () {
@@ -545,7 +446,7 @@ void main() {
 
     test('export without a deck loaded tells the agent what to call',
         () async {
-      final fresh = McpClient();
+      final fresh = McpAgentHarness();
       try {
         await fresh.call('get_deck');
         fail('expected failure');
